@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Play, UserCheck } from 'lucide-react';
-import { tracksBySlug } from '@/data/playableTracks';
 import { ARTISTS_BY_SLUG } from '@/data/artists';
-import { getFirestoreTracksBySlug, usePublicSongsStore } from '@/lib/publicSongsCache';
+import useResolvedTracks from '@/hooks/useResolvedTracks';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 import { handleImageError } from '@/lib/imageFallback';
 import { useLikesStore } from '@/stores/useLikesStore';
@@ -17,16 +16,12 @@ import LikeButton from '@/components/LikeButton';
 export default function LibraryPanel() {
   const likedSlugs = useLikesStore((s) => s.likedSlugs);
   const followedSlugs = useFollowStore((s) => s.followedSlugs);
-  const songsLoaded = usePublicSongsStore((s) => s.loaded);
   const adminArtists = usePublicArtistsStore((s) => s.artists);
   const playSong = usePlayerStore((s) => s.playSong);
   const setPlaylist = usePlayerStore((s) => s.setPlaylist);
 
-  const songs = useMemo(() => {
-    const remote = getFirestoreTracksBySlug();
-    return likedSlugs.map((slug) => tracksBySlug[slug] ?? remote[slug]).filter(Boolean);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [likedSlugs, songsLoaded]);
+  const resolved = useResolvedTracks(likedSlugs);
+  const songs = useMemo(() => likedSlugs.map((slug) => resolved[slug]).filter(Boolean), [likedSlugs, resolved]);
 
   const artists = useMemo(
     () =>

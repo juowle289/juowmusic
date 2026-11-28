@@ -48,7 +48,7 @@ import { syncCommentAuthorName } from "@/utils/syncCommentAuthorName";
 import ActivityLogPanel from "@/components/ActivityLogPanel";
 import NotificationsPanel from "@/components/NotificationsPanel";
 import { tracksBySlug } from "@/data/playableTracks";
-import { usePublicSongsStore, getFirestoreTracksBySlug } from "@/lib/publicSongsCache";
+import useResolvedTracks from "@/hooks/useResolvedTracks";
 import useListeningHistory from "@/hooks/useListeningHistory";
 import useCountUp from "@/hooks/useCountUp";
 import StreakCard from "@/components/StreakCard";
@@ -266,11 +266,12 @@ export default function ProfilePage() {
   const { history, loading: historyLoading } = useListeningHistory(user?.uid);
   // Subscribing (rather than reading getState() once) means stats recompute
   // if this loads in just after the page does, instead of needing a refresh.
-  const firestoreSongsLoaded = usePublicSongsStore((s) => s.loaded);
-  const stats = useMemo(
-    () => buildRealStats(history, getFirestoreTracksBySlug()),
-    [history, firestoreSongsLoaded],
+  const playedSlugs = useMemo(
+    () => [...new Set(history.filter((e) => e.type === "play").map((e) => e.slug))],
+    [history],
   );
+  const resolvedTracks = useResolvedTracks(playedSlugs);
+  const stats = useMemo(() => buildRealStats(history, resolvedTracks), [history, resolvedTracks]);
 
   const { isAdmin } = useIsAdmin();
   const followedSlugs = useFollowStore((s) => s.followedSlugs);

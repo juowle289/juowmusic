@@ -28,6 +28,7 @@ const AdminSongsList = lazy(() => import('@/pages/admin/AdminSongsList'));
 const AdminSongForm = lazy(() => import('@/pages/admin/AdminSongForm'));
 const AdminArtistsList = lazy(() => import('@/pages/admin/AdminArtistsList'));
 const AdminArtistForm = lazy(() => import('@/pages/admin/AdminArtistForm'));
+const AdminCountries = lazy(() => import('@/pages/admin/AdminCountries'));
 const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers'));
 const AdminComments = lazy(() => import('@/pages/admin/AdminComments'));
 const AdminAuditLog = lazy(() => import('@/pages/admin/AdminAuditLog'));
@@ -109,6 +110,7 @@ export default function App() {
           <Route path="songs/:id" element={<AdminSongForm />} />
           <Route path="artists" element={<AdminArtistsList />} />
           <Route path="artists/:id" element={<AdminArtistForm />} />
+          <Route path="countries" element={<AdminCountries />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="comments" element={<AdminComments />} />
           <Route path="audit-log" element={<AdminAuditLog />} />

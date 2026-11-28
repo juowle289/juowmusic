@@ -13,7 +13,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, auth } from '@/firebase';
-import { usePublicSongsStore } from '@/lib/publicSongsCache';
+import { buildPublicIndex, usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 
 /** Writes one entry to the admin audit log - who did what, to which
@@ -40,7 +40,7 @@ async function logAuditEvent(action, collectionName, docId, label, changed) {
 
 /** Best-guess human label for a song/artist doc, for the audit log. */
 function labelFor(data) {
-  return data?.songTitle || data?.displayName || null;
+  return data?.songTitle || data?.displayName || data?.name || null;
 }
 
 /** The public site caches songs/artists once per session (search index,
@@ -71,35 +71,9 @@ const isPublishedDoc = (data) => (data?.status ?? 'published') !== 'draft';
  * "Rebuild" button on the dashboard.
  */
 export async function rebuildPublicIndex() {
-  const [songSnap, artistSnap] = await Promise.all([
-    getDocs(collection(db, 'songs')),
-    getDocs(collection(db, 'artists')),
-  ]);
-  const songs = songSnap.docs
-    .filter((d) => isPublishedDoc(d.data()))
-    .map((d) => {
-      const x = d.data();
-      return {
-        id: d.id,
-        t: x.songTitle || '',
-        a: x.artistName || '',
-        as: x.artistSlug || '',
-        g: x.genre || '',
-        c: x.coverSrc || '',
-        v: typeof x.views === 'number' ? x.views : 0,
-        r: x.releaseDate || '',
-        u: toMillis(x.updatedAt) ?? 0,
-        p: x.audioSrc ? 1 : 0,
-      };
-    });
-  const artists = artistSnap.docs
-    .filter((d) => isPublishedDoc(d.data()))
-    .map((d) => {
-      const x = d.data();
-      return { id: d.id, n: x.displayName || '', g: x.genre || '', av: x.avatarImg || '', fl: x.countryFlag || '' };
-    });
-  await setDoc(doc(db, 'meta', 'publicIndex'), { songs, artists, updatedAt: serverTimestamp() });
-  return { songs: songs.length, artists: artists.length };
+  const index = await buildPublicIndex();
+  await setDoc(doc(db, 'meta', 'publicIndex'), { ...index, updatedAt: serverTimestamp() });
+  return { songs: index.songs.length, artists: index.artists.length };
 }
 
 // ---- Payload hygiene -------------------------------------------------------
@@ -315,5 +289,60 @@ export const artistsAdmin = {
       }
     }
     return result;
+  },
+};
+
+// ---- Countries (name + flag image on Vercel Blob) --------------------------
+
+const baseCountriesAdmin = makeAdminCollection('countries');
+
+/** Deletes a flag image from Vercel Blob - but only ones uploaded through the
+ * admin (under /countries/flags/), never the pre-existing images/Flag/*
+ * files that built-in countries and hand-written artist pages still use. */
+async function deleteUploadedFlag(url) {
+  if (!url || !url.includes('/countries/flags/')) return;
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    await fetch('/api/blob-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ url }),
+    });
+  } catch {
+    // An orphaned image is harmless; never block the admin action on it.
+  }
+}
+
+export const countriesAdmin = {
+  ...baseCountriesAdmin,
+
+  /** Renaming a country or swapping its flag also updates every artist that
+   * uses it (artists store the country name + flag URL on their own doc). */
+  async update(id, data, options) {
+    const prev = await baseCountriesAdmin.get(id);
+    const result = await baseCountriesAdmin.update(id, data, options);
+    const name = String(data?.name ?? '').trim();
+    const flag = String(data?.flag ?? '').trim();
+    if (prev && (prev.name !== name || (prev.flag || '') !== flag)) {
+      try {
+        const snap = await getDocs(query(collection(db, 'artists'), where('country', '==', prev.name)));
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const batch = writeBatch(db);
+          snap.docs.slice(i, i + 400).forEach((d) => batch.update(d.ref, { country: name, countryFlag: flag }));
+          await batch.commit();
+        }
+        result.updatedArtists = snap.size;
+      } catch {
+        result.cascadeFailed = true;
+      }
+      if (prev.flag && prev.flag !== flag) deleteUploadedFlag(prev.flag);
+    }
+    return result;
+  },
+
+  async remove(id) {
+    const prev = await baseCountriesAdmin.get(id);
+    await baseCountriesAdmin.remove(id);
+    if (prev?.flag) deleteUploadedFlag(prev.flag);
   },
 };

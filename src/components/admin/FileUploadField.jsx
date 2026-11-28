@@ -8,9 +8,10 @@ import { cn } from '@/lib/utils';
 /**
  * A URL field that can also be filled by uploading a file straight to
  * Vercel Blob. Works for both images (shows a thumbnail) and audio (shows a
- * player) - pass `kind="image"` or `kind="audio"`.
+ * player) - pass `kind="image"` or `kind="audio"`. With `fileName` the
+ * upload is stored as `<folder>/<fileName>.<ext>` (replacing an earlier one).
  */
-export default function FileUploadField({ label, value, onChange, folder, kind = 'image', accept }) {
+export default function FileUploadField({ label, value, onChange, folder, kind = 'image', accept, fileName }) {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -19,6 +20,12 @@ export default function FileUploadField({ label, value, onChange, folder, kind =
   async function handleFile(file) {
     if (!file) return;
     setError('');
+    // fileName === '' means "named after something that isn't filled in yet".
+    if (fileName !== undefined && !fileName) {
+      setError('Fill in the name above first - the file is named after it.');
+      if (inputRef.current) inputRef.current.value = '';
+      return;
+    }
     const problem = validateUploadFile(file, kind);
     if (problem) {
       setError(problem);
@@ -28,7 +35,7 @@ export default function FileUploadField({ label, value, onChange, folder, kind =
     setUploading(true);
     setProgress(0);
     try {
-      const url = await uploadAdminFile(file, folder, setProgress);
+      const url = await uploadAdminFile(file, folder, setProgress, { fileName });
       onChange(url);
     } catch (err) {
       setError(err.message || 'Upload failed');

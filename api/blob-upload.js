@@ -1,4 +1,5 @@
 import { handleUpload } from '@vercel/blob/client';
+import { del, list } from '@vercel/blob';
 import { requireAdmin } from './_lib/requireAdmin.js';
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
@@ -22,7 +23,7 @@ const MB = 1024 * 1024;
 
 // The admin forms only ever upload under these folders (see FileUploadField's
 // `folder` prop) - refuse anything else, plus any path-traversal attempt.
-const ALLOWED_PATH = /^(songs|artists)\/[a-z0-9._/-]+$/i;
+const ALLOWED_PATH = /^(songs|artists|countries|images\/Artist)\/[a-z0-9._/-]+$/i;
 
 /**
  * Issues short-lived, scoped upload tokens for @vercel/blob's client-side
@@ -45,9 +46,28 @@ export default async function handler(request, response) {
       request,
       onBeforeGenerateToken: async (pathname) => {
         if (!ALLOWED_PATH.test(pathname) || pathname.includes('..')) {
-          throw new Error('Uploads are only allowed under songs/ and artists/.');
+          throw new Error('Uploads are only allowed under songs/, artists/, countries/ and images/Artist/.');
         }
         const isAudio = pathname.startsWith('songs/audio/');
+
+        // images/Artist/<slug>.<ext> are fixed, slug-named files: no random
+        // suffix, and a re-upload replaces the old file (whatever its
+        // extension was). This @vercel/blob version can't overwrite in place,
+        // so the previous copy is removed just before the new one is allowed.
+        if (pathname.startsWith('images/Artist/')) {
+          const base = pathname.replace(/\.[^./]+$/, '');
+          const { blobs } = await list({ prefix: `${base}.` });
+          const stale = blobs.filter((b) => b.pathname.replace(/\.[^./]+$/, '') === base);
+          if (stale.length > 0) await del(stale.map((b) => b.url));
+          return {
+            allowedContentTypes: IMAGE_TYPES,
+            addRandomSuffix: false,
+            maximumSizeInBytes: 10 * MB,
+            cacheControlMaxAge: 60,
+            tokenPayload: JSON.stringify({ pathname }),
+          };
+        }
+
         return {
           allowedContentTypes: isAudio ? AUDIO_TYPES : IMAGE_TYPES,
           addRandomSuffix: true,

@@ -1,4 +1,4 @@
-import { doc, getDoc, increment, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, increment, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { create } from 'zustand';
 import { db } from '@/firebase';
 import { escapeHtml, textToParagraphs } from '@/lib/escapeHtml';
@@ -29,14 +29,65 @@ export function isPublished(data) {
 
 let inflight = null;
 
-/** Reads the one-document public index (see rebuildPublicIndex in
- * adminData.js) - cheap, and the only thing visitors may read besides
- * individual published songs. Returns { songs: [], artists: [] } if the
- * index hasn't been built yet. */
+const tsMillis = (ts) => (ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0);
+
+/** Builds the public index from the song/artist collections (published items
+ * only, no lyrics). Needs permission to list those collections - i.e. an
+ * admin (current rules), or anyone while the old open-read rules are still
+ * deployed. */
+export async function buildPublicIndex() {
+  const [songSnap, artistSnap] = await Promise.all([getDocs(collection(db, 'songs')), getDocs(collection(db, 'artists'))]);
+  const songs = songSnap.docs
+    .filter((d) => isPublished(d.data()))
+    .map((d) => {
+      const x = d.data();
+      return {
+        id: d.id,
+        t: x.songTitle || '',
+        a: x.artistName || '',
+        as: x.artistSlug || '',
+        g: x.genre || '',
+        c: x.coverSrc || '',
+        v: typeof x.views === 'number' ? x.views : 0,
+        r: x.releaseDate || '',
+        u: tsMillis(x.updatedAt),
+        p: x.audioSrc ? 1 : 0,
+      };
+    });
+  const artists = artistSnap.docs
+    .filter((d) => isPublished(d.data()))
+    .map((d) => {
+      const x = d.data();
+      return { id: d.id, n: x.displayName || '', g: x.genre || '', av: x.avatarImg || '', fl: x.countryFlag || '' };
+    });
+  return { songs, artists };
+}
+
+/** Reads the one-document public index (`meta/publicIndex`) - cheap, and the
+ * only list visitors may read. Self-healing: if the index doesn't exist yet
+ * (first deploy, or an admin save happened before the new rules were
+ * published) it is built from the collections when this browser is allowed
+ * to read them, and written back when it's an admin - so admin-created songs
+ * never stay invisible just because nobody pressed "Rebuild". */
 export async function fetchPublicIndex() {
-  const snap = await getDoc(doc(db, 'meta', 'publicIndex'));
-  const data = snap.exists() ? snap.data() : {};
-  return { songs: data.songs ?? [], artists: data.artists ?? [] };
+  try {
+    const snap = await getDoc(doc(db, 'meta', 'publicIndex'));
+    if (snap.exists()) {
+      const data = snap.data();
+      return { songs: data.songs ?? [], artists: data.artists ?? [] };
+    }
+  } catch {
+    // Index unreadable (old rules without a meta rule) - fall through to a scan.
+  }
+  try {
+    const index = await buildPublicIndex();
+    setDoc(doc(db, 'meta', 'publicIndex'), { ...index, updatedAt: serverTimestamp() }).catch(() => {
+      // Only admins may write it - everyone else just uses the in-memory copy.
+    });
+    return index;
+  } catch {
+    return { songs: [], artists: [] };
+  }
 }
 
 export const usePublicSongsStore = create((set, get) => ({
@@ -98,6 +149,29 @@ export function getFirestoreTracksBySlug() {
   const map = {};
   for (const s of usePublicSongsStore.getState().songs) map[s.slug] = s;
   return map;
+}
+
+const trackCache = new Map();
+
+/** Playable track (title, artist, cover, audio) for any song slug that isn't
+ * in the static catalogue, read straight from its own document - a single
+ * `get`, allowed for every published song, so it works even when the search
+ * index is missing or out of date. Cached; null if the song is gone/draft. */
+export async function resolveFirestoreTrack(slug) {
+  if (trackCache.has(slug)) return trackCache.get(slug);
+  const data = await fetchFirestoreSong(slug);
+  const track = data
+    ? {
+        slug,
+        songTitle: data.songTitle ?? '',
+        artistName: data.artistName ?? '',
+        coverSrc: data.coverSrc ?? '',
+        audioSrc: data.audioSrc ?? '',
+        vinylDiskSrc: 'https://c47ipy4nf5mpbbsp.public.blob.vercel-storage.com/images/Collections/vinylMusicDisk.jpg',
+      }
+    : null;
+  trackCache.set(slug, track);
+  return track;
 }
 
 /** Up to `max` other published songs by the same artist first, then the
@@ -178,9 +252,9 @@ export function adaptFirestoreSong(slug, data, recommended = []) {
     songMetaHtml: `${artistHtml}${genreHtml}`,
     producerHtml: data.producers ? `Producer<br/>\n${escapeHtml(data.producers)}` : '',
     metaHtml: [
-      data.releaseDate ? `<p>${escapeHtml(data.releaseDate)}</p>` : '',
+      data.releaseDate ? `<p><i class="fa-regular fa-calendar"></i> ${escapeHtml(data.releaseDate)}</p>` : '',
       // `views` is a real, auto-incrementing number (see incrementSongViews).
-      formatViews(data.views) ? `<p>${formatViews(data.views)} Views</p>` : '',
+      formatViews(data.views) ? `<p><i class="fa-regular fa-eye"></i> ${formatViews(data.views)} Views</p>` : '',
     ].join('\n'),
     tinyAboutHtml: escapeHtml(data.description ?? ''),
     aboutHtml: textToParagraphs(data.description),

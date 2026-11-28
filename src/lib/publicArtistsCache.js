@@ -4,6 +4,7 @@ import { db } from '@/firebase';
 import { platformById, FANBASE_PLATFORMS } from '@/data/socialPlatforms';
 import { textToParagraphs } from '@/lib/escapeHtml';
 import { isHttpUrl } from '@/lib/slug';
+import { bioIconFor } from '@/data/bioFields';
 import { fetchPublicIndex, isPublished, usePublicSongsStore } from '@/lib/publicSongsCache';
 
 /**
@@ -165,7 +166,7 @@ export function adaptFirestoreArtist(slug, data, popularSongs = []) {
     genre: data.genre ?? '',
     countryName: data.country ?? '',
     countryFlag: isHttpUrl(data.countryFlag) ? data.countryFlag : '',
-    bio: (data.bio ?? []).filter((row) => row.label && row.value).map((row) => ({ icon: 'fa-solid fa-circle-info', ...row })),
+    bio: (data.bio ?? []).filter((row) => row.label && row.value).map((row) => ({ ...row, iconKey: bioIconFor(row.label) })),
     links: buildLinks(data.links),
     fanbase: buildFanbase(data.fanbase),
     topTrack: buildTopTrack(data.topTrack),

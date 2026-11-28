@@ -91,6 +91,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Country catalogue (name + flag image) managed in /admin/countries.
+    match /countries/{countryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // Lightweight public search/recommendation index (published items only,
     // no lyrics), rebuilt by the admin UI after every save.
     match /meta/{docId} {

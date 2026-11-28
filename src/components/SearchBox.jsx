@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { searchAll } from '@/data/songs';
+import { usePublicSongsStore } from '@/lib/publicSongsCache';
+import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 import { handleImageError } from '@/lib/imageFallback';
 
 /**
@@ -25,6 +27,11 @@ export default function SearchBox() {
   const inputRef = useRef(null);
   const itemRefs = useRef([]);
 
+  // searchAll() reads the Firestore song/artist caches directly; subscribing
+  // here re-runs it when they finish loading (or an admin edits something)
+  // instead of leaving the first search of a session stuck on stale results.
+  usePublicSongsStore((s) => s.songs);
+  usePublicArtistsStore((s) => s.artists);
   const { matchedSongs, matchedArtists } = searchAll(query);
   const hasResults = matchedSongs.length > 0 || matchedArtists.length > 0;
   const showResults = query.trim().length > 0 && hasResults;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, ExternalLink, Loader2, Save, Undo2 } from 'lucide-react';
 import { artistsAdmin, pruneRows, songsForArtist, toMillis } from '@/lib/adminData';
@@ -10,6 +10,9 @@ import StatusBadge from '@/components/admin/StatusBadge';
 import FileUploadField from '@/components/admin/FileUploadField';
 import QaListField from '@/components/admin/QaListField';
 import GenreSelect from '@/components/admin/GenreSelect';
+import Combobox from '@/components/admin/Combobox';
+import useCountries from '@/hooks/useCountries';
+import { findCountry } from '@/data/countries';
 import BioRowsField from '@/components/admin/BioRowsField';
 import AlbumsField from '@/components/admin/AlbumsField';
 import TopTrackField from '@/components/admin/TopTrackField';
@@ -60,6 +63,18 @@ function ArtistFormInner({ id }) {
   const [notice, setNotice] = useState(location.state?.created ? 'Artist created.' : '');
   const [songs, setSongs] = useState(null); // songs linked to this artist (edit only)
   const [restoredDraft, setRestoredDraft] = useState(false);
+
+  const countries = useCountries();
+  const countryOptions = useMemo(
+    () =>
+      countries.map((c) => ({
+        value: c.name,
+        keywords: c.aliases,
+        leading: c.flag ? <img src={c.flag} alt="" className="h-4 w-6 rounded-[1px] object-cover" /> : null,
+      })),
+    [countries],
+  );
+  const matchedCountry = findCountry(countries, form.country);
 
   const snapshotRef = useRef(JSON.stringify(EMPTY));
   const savedNameRef = useRef('');
@@ -130,6 +145,13 @@ function ArtistFormInner({ id }) {
   }, []);
 
   const set = (field, value) => setForm((f) => ({ ...f, [field]: value }));
+
+  // Typing/picking a country also sets its flag: a known country (or alias)
+  // gets the flag from the catalogue; an unknown one clears it.
+  function setCountry(text) {
+    const match = findCountry(countries, text);
+    setForm((f) => ({ ...f, country: match ? match.name : text, countryFlag: match ? match.flag : '' }));
+  }
 
   function discardDraft() {
     try {
@@ -337,16 +359,32 @@ function ArtistFormInner({ id }) {
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Genre" hint="Artists with the same genre appear as each other's Similar Artists.">
+            <Field label="Genre" hint="Pick from the list or type your own. Artists with the same genre appear as each other's Similar Artists.">
               <GenreSelect value={form.genre} onChange={(v) => set('genre', v)} />
             </Field>
-            <Field label="Country">
-              <Input value={form.country} onChange={(e) => set('country', e.target.value)} placeholder="Canada" />
+            <Field
+              label="Country"
+              hint={
+                matchedCountry ? undefined : form.country.trim() ? (
+                  <>
+                    Not in the catalogue, so no flag. <Link to="/admin/countries" className="underline underline-offset-4">Add it in Countries</Link>.
+                  </>
+                ) : (
+                  'Pick a country to fill in its flag automatically.'
+                )
+              }
+            >
+              <Combobox
+                value={form.country}
+                onChange={setCountry}
+                options={countryOptions}
+                placeholder="Select or type a country…"
+                leading={
+                  matchedCountry?.flag ? <img src={matchedCountry.flag} alt="" className="h-4 w-6 rounded-[1px] object-cover" /> : null
+                }
+              />
             </Field>
           </div>
-          <Field label="Country flag image URL (optional)">
-            <Input value={form.countryFlag} onChange={(e) => set('countryFlag', e.target.value)} placeholder="https://.../ca.svg" />
-          </Field>
 
           {!isNew && (
             <div className="rounded-[2px] border border-border bg-muted/20 p-3">
@@ -383,7 +421,7 @@ function ArtistFormInner({ id }) {
 
       {tab === 'Bio' && <BioRowsField value={form.bio} onChange={(v) => set('bio', v)} />}
 
-      {tab === 'Top Track' && <TopTrackField value={form.topTrack} onChange={(v) => set('topTrack', v)} />}
+      {tab === 'Top Track' && <TopTrackField value={form.topTrack} onChange={(v) => set('topTrack', v)} songs={songs ?? []} />}
 
       {tab === 'Albums' && <AlbumsField value={form.albums} onChange={(v) => set('albums', v)} />}
 
@@ -404,8 +442,22 @@ function ArtistFormInner({ id }) {
 
       {tab === 'Media' && (
         <div className="space-y-5">
-          <FileUploadField label="Avatar" kind="image" value={form.avatarImg} onChange={(v) => set('avatarImg', v)} folder="artists/avatars" />
-          <FileUploadField label="Cover image (optional)" kind="image" value={form.coverImg} onChange={(v) => set('coverImg', v)} folder="artists/covers" />
+          <FileUploadField
+            label={`Avatar - saved as images/Artist/${finalSlug || '<slug>'}.<ext>`}
+            kind="image"
+            value={form.avatarImg}
+            onChange={(v) => set('avatarImg', v)}
+            folder="images/Artist"
+            fileName={finalSlug}
+          />
+          <FileUploadField
+            label="Cover image (optional)"
+            kind="image"
+            value={form.coverImg}
+            onChange={(v) => set('coverImg', v)}
+            folder="images/Artist"
+            fileName={finalSlug ? `${finalSlug}-cover` : ''}
+          />
         </div>
       )}
 

@@ -24,6 +24,7 @@ import { useFollowStore } from '@/stores/useFollowStore';
 import { ARTISTS_BY_SLUG } from '@/data/artists';
 import { ALL_ARTISTS } from '@/data/recommendedArtists';
 import { handleImageError } from '@/lib/imageFallback';
+import BioIcon from '@/components/BioIcon';
 import { adaptFirestoreArtist, fetchFirestoreArtist, usePublicArtistsStore } from '@/lib/publicArtistsCache';
 
 /** Palette lifted 1:1 from the original css/artist.css custom properties. */
@@ -227,11 +228,11 @@ function Carousel({ className, children }) {
   );
 }
 
-function BioRow({ icon, label, value }) {
+function BioRow({ icon, iconKey, label, value }) {
   return (
     <div className="flex items-start justify-between gap-3 border-b border-black/5 p-2 text-sm last:border-b-0 sm:text-base">
       <span className="flex shrink-0 items-center gap-1 text-black/80">
-        <i className={icon} /> {label}
+        {iconKey ? <BioIcon name={iconKey} className="size-4" /> : <i className={icon} />} {label}
       </span>
       <span className="text-right font-medium break-words">{value}</span>
     </div>
@@ -268,7 +269,7 @@ function LinkIcon({ href, icon, color }) {
       rel="noreferrer"
       aria-label={`${label} (opens in a new tab)`}
       title={label}
-      className="grid size-8 place-items-center rounded-[2px] border border-[#ddd] text-center text-lg transition-colors duration-200 hover:border-black/40"
+      className="grid size-8 place-items-center text-center text-lg transition-transform duration-200 hover:scale-110"
     >
       <i aria-hidden className={icon} style={{ color: color || '#000' }} />
     </a>
@@ -566,40 +567,6 @@ function FollowButton({ slug, name, accent }) {
   );
 }
 
-/** Labelled Follow / Following button shown right under the artist's avatar. */
-function FollowPill({ slug, name, accent }) {
-  const navigate = useNavigate();
-  const { user } = useAuth();
-  const isFollowing = useFollowStore((s) => s.followedSlugs.includes(slug));
-  const toggleFollow = useFollowStore((s) => s.toggleFollow);
-
-  const handleClick = () => {
-    if (!user) {
-      navigate('/login', { state: { from: `/artist/${slug}` } });
-      return;
-    }
-    toggleFollow(slug);
-  };
-
-  const Icon = isFollowing ? CircleCheck : CirclePlus;
-  return (
-    <button
-      type="button"
-      onClick={handleClick}
-      aria-pressed={isFollowing}
-      title={isFollowing ? `Unfollow ${name}` : `Follow ${name}`}
-      className={cn(
-        'mt-4 inline-flex items-center gap-2 rounded-full border-2 px-5 py-1.5 text-sm font-semibold transition-colors duration-200',
-        isFollowing ? 'bg-black/80 text-white' : 'border-white/80 bg-white/90 text-black hover:bg-white',
-      )}
-      style={isFollowing ? { borderColor: accent, color: accent } : undefined}
-    >
-      <Icon className="size-4" strokeWidth={2} />
-      {isFollowing ? 'Following' : 'Follow'}
-    </button>
-  );
-}
-
 export default function ArtistPage() {
   const { slug } = useParams();
   const staticArtist = ARTISTS_BY_SLUG[slug];
@@ -691,14 +658,13 @@ export default function ArtistPage() {
         {/* Same container + 2-column split as the profile row below, so the avatar
             stays centered over the left column at every width. */}
         <div className={cn(CONTAINER, 'flex h-full')}>
-          <figcaption className="flex w-full flex-col items-center justify-start sm:pt-[10%] md:w-1/2 md:pr-3">
+          <figcaption className="flex w-full items-start justify-center sm:pt-[10%] md:w-1/2 md:pr-3">
             <img
               src={artist.avatarImg}
               alt={artist.displayName}
               fetchPriority="high"
               className="pointer-events-none size-32 rounded-full object-cover sm:size-72"
               style={{ filter: 'drop-shadow(0px 3px 5px rgba(0,0,0,0.35))' }} onError={handleImageError} />
-            <FollowPill slug={artist.slug} name={artist.displayName} accent={avatarPalette.accent} />
           </figcaption>
         </div>
       </figure>
@@ -780,7 +746,12 @@ export default function ArtistPage() {
                     className="mb-3 flex flex-wrap gap-4 rounded-[4px] p-3 sm:p-4"
                     style={{ border: '0.12em solid rgb(8,176,195)', background: 'rgba(8,176,195,0.03)' }}
                   >
-                    <div className="relative flex w-full flex-col p-1 sm:w-[45%]">
+                    <div
+                      className={cn(
+                        'relative flex w-full flex-col p-1',
+                        (artist.topTrack.achievements ?? []).length > 0 ? 'sm:w-[45%]' : 'mx-auto sm:w-[60%]',
+                      )}
+                    >
                       <img
                         src={artist.topTrack.img}
                         alt=""
@@ -796,6 +767,7 @@ export default function ArtistPage() {
                         below the image on mobile, switching to the original
                         left border + left padding once it sits beside the image
                         on sm+. */}
+                    {(artist.topTrack.achievements ?? []).length > 0 && (
                     <div className="w-full border-t-4 border-[#ddd] pt-4 sm:w-auto sm:flex-1 sm:border-l-4 sm:border-t-0 sm:pl-6 sm:pt-0">
                       {(artist.topTrack.achievements ?? []).map((a, i) => (
                         <div key={i} className="mb-4">
@@ -806,6 +778,7 @@ export default function ArtistPage() {
                         </div>
                       ))}
                     </div>
+                    )}
                   </div>
 
                   {/* About song: clamped text fading out into white, with a centered

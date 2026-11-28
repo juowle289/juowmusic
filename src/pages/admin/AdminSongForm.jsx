@@ -397,16 +397,9 @@ function SongFormInner({ id }) {
               placeholder={isNew ? slugify(form.songTitle) || 'auto from title' : undefined}
             />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Release date">
-              <Input value={form.releaseDate} onChange={(e) => set('releaseDate', e.target.value)} placeholder="Feb. 19, 2020" />
-            </Field>
-            <Field label="Views">
-              <div className="flex h-9 items-center rounded-[2px] border border-input bg-muted/30 px-3 text-sm text-muted-foreground">
-                {(form.views ?? 0).toLocaleString()} <span className="ml-1 text-xs">(counts up automatically)</span>
-              </div>
-            </Field>
-          </div>
+          <Field label="Release date">
+            <Input value={form.releaseDate} onChange={(e) => set('releaseDate', e.target.value)} placeholder="Feb. 19, 2020" />
+          </Field>
           <Field label="Producer(s)">
             <Input value={form.producers} onChange={(e) => set('producers', e.target.value)} placeholder="Illangelo, DaHeala" />
           </Field>

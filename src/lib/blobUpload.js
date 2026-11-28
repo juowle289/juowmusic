@@ -39,12 +39,17 @@ function safeFileName(name) {
  * @param {string} folder - e.g. 'songs/covers', 'songs/audio', 'artists/avatars'
  * @param {(percent: number) => void} [onProgress]
  */
-export async function uploadAdminFile(file, folder, onProgress) {
+export async function uploadAdminFile(file, folder, onProgress, { fileName } = {}) {
   const user = auth.currentUser;
   if (!user) throw new Error('You must be signed in to upload files.');
   const idToken = await user.getIdToken();
 
-  const blob = await upload(`${folder}/${safeFileName(file.name)}`, file, {
+  // `fileName` (e.g. an artist's slug) names the file instead of the original
+  // upload name, keeping only the extension - re-uploading replaces it.
+  const ext = file.name.includes('.') ? `.${file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '')}` : '';
+  const finalName = fileName ? `${slugify(fileName) || 'file'}${ext}` : safeFileName(file.name);
+
+  const blob = await upload(`${folder}/${finalName}`, file, {
     access: 'public',
     handleUploadUrl: '/api/blob-upload',
     clientPayload: undefined,
@@ -52,5 +57,7 @@ export async function uploadAdminFile(file, folder, onProgress) {
     onUploadProgress: onProgress ? ({ percentage }) => onProgress(percentage) : undefined,
   });
 
-  return blob.url;
+  // A fixed file name is overwritten on re-upload; the query string makes the
+  // saved URL change so browsers/CDN don't keep showing the previous image.
+  return fileName ? `${blob.url}?v=${Date.now()}` : blob.url;
 }
