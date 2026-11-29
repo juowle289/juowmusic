@@ -29,7 +29,7 @@ export default function NewArrivals({ className, max = 8 }) {
                 onError={handleImageError}
               />
               <p className="mt-2 truncate font-medium group-hover:text-juow-accent">{s.songTitle}</p>
-              <p className="truncate text-sm text-white/60">{s.artistName}</p>
+              <p className="truncate text-sm text-page-fg/60">{s.artistName}</p>
             </Link>
           </li>
         ))}

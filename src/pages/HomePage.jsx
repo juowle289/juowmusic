@@ -435,7 +435,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        <article className="relative -mt-16 bg-gradient-to-t from-black to-black/30 px-6 py-8 text-center text-base leading-relaxed text-juow-soft md:-mt-24 md:px-24 md:text-xl">
+        <article className="theme-fixed relative -mt-16 bg-gradient-to-t from-black to-black/30 px-6 py-8 text-center text-base leading-relaxed text-juow-soft md:-mt-24 md:px-24 md:text-xl">
           <AnimatePresence mode="wait" initial={false}>
             <motion.p
               key={banner.id}
@@ -458,7 +458,7 @@ export default function HomePage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.2 }}
             onClick={() => playSong(continueTrack)}
-            className="group mt-10 flex w-full items-center gap-4 rounded-lg border border-white/10 bg-white/5 p-4 text-left transition-colors hover:border-juow-accent md:mt-14"
+            className="group mt-10 flex w-full items-center gap-4 rounded-lg border border-page-fg/10 bg-page-fg/5 p-4 text-left transition-colors hover:border-juow-accent md:mt-14"
           >
             <div className="relative shrink-0">
               <img src={continueTrack.coverSrc} alt="" className="size-16 rounded object-cover" onError={handleImageError} />
@@ -573,7 +573,7 @@ export default function HomePage() {
                   // This artist has no page yet (see data/recommendedArtists.js).
                   <div
                     aria-disabled="true"
-                    className="flex h-auto w-full max-w-md cursor-not-allowed items-center justify-center gap-3 whitespace-nowrap border-2 border-white/15 px-6 py-3 text-lg font-bold text-juow-soft/40 md:text-[2em]"
+                    className="flex h-auto w-full max-w-md cursor-not-allowed items-center justify-center gap-3 whitespace-nowrap border-2 border-page-fg/15 px-6 py-3 text-lg font-bold text-juow-soft/40 md:text-[2em]"
                   >
                     PROFILE COMING SOON
                   </div>
@@ -640,7 +640,7 @@ export default function HomePage() {
                 <h3 className="font-[family-name:var(--font-anton)] text-3xl underline decoration-juow-accent md:text-[2em]">
                   {song.title}
                 </h3>
-                <p className="mt-3 text-base leading-relaxed text-white/80 md:text-lg">{song.description}</p>
+                <p className="mt-3 text-base leading-relaxed text-page-fg/80 md:text-lg">{song.description}</p>
               </Reveal>
               <Reveal variant="scale" className="w-full shrink-0 md:w-auto">
                 <YouTubeFacade
@@ -668,14 +668,14 @@ export default function HomePage() {
               name="name"
               placeholder="Full name"
               required
-              className="h-12 rounded-none border-white/20 bg-white/5 text-juow-soft placeholder:text-white/40"
+              className="h-12 rounded-none border-page-fg/20 bg-page-fg/5 text-juow-soft placeholder:text-page-fg/40"
             />
             <Input
               type="email"
               name="email"
               placeholder="Email"
               required
-              className="h-12 rounded-none border-white/20 bg-white/5 text-juow-soft placeholder:text-white/40"
+              className="h-12 rounded-none border-page-fg/20 bg-page-fg/5 text-juow-soft placeholder:text-page-fg/40"
             />
           </div>
 
@@ -683,16 +683,16 @@ export default function HomePage() {
             name="subject"
             required
             defaultValue=""
-            className="h-12 w-full rounded-none border border-white/20 bg-white/5 px-3 text-sm text-juow-soft focus:border-juow-accent focus:outline-none"
+            className="h-12 w-full rounded-none border border-page-fg/20 bg-page-fg/5 px-3 text-sm text-juow-soft focus:border-juow-accent focus:outline-none"
           >
-            <option value="" disabled className="bg-black text-white/40">
+            <option value="" disabled className="bg-page text-page-fg/40">
               What&apos;s this about?
             </option>
-            <option value="Feedback" className="bg-black text-white">Feedback on the site</option>
-            <option value="Bug report" className="bg-black text-white">Something&apos;s broken</option>
-            <option value="Feature request" className="bg-black text-white">Feature request</option>
-            <option value="Business inquiry" className="bg-black text-white">Business / collab inquiry</option>
-            <option value="Other" className="bg-black text-white">Other</option>
+            <option value="Feedback" className="bg-page text-page-fg">Feedback on the site</option>
+            <option value="Bug report" className="bg-page text-page-fg">Something&apos;s broken</option>
+            <option value="Feature request" className="bg-page text-page-fg">Feature request</option>
+            <option value="Business inquiry" className="bg-page text-page-fg">Business / collab inquiry</option>
+            <option value="Other" className="bg-page text-page-fg">Other</option>
           </select>
 
           <Textarea
@@ -700,7 +700,7 @@ export default function HomePage() {
             placeholder="Tell us more..."
             required
             rows={8}
-            className="rounded-none border-white/20 bg-white/5 text-juow-soft placeholder:text-white/40"
+            className="rounded-none border-page-fg/20 bg-page-fg/5 text-juow-soft placeholder:text-page-fg/40"
           />
 
           {!submitted ? (

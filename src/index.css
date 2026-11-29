@@ -24,6 +24,11 @@
 }
 
 @theme inline {
+  /* Page surface/foreground for Home, Explore and Profile; they flip in light
+     mode (see .themed below). `inline` so utilities emit var(--page) itself
+     and re-resolve inside .themed / .theme-fixed. */
+  --color-page: var(--page);
+  --color-page-fg: var(--page-fg);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -135,6 +140,39 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+}
+
+/* ---- Site light/dark mode ------------------------------------------------
+   Dark is the original look. In light mode, pages under `.themed` (Home,
+   Explore, Profile) re-point the two juow tokens and the page surface, so
+   everything built on text-juow-soft / juow-accent / bg-page / page-fg
+   follows. `.theme-fixed` opts a block back out (the player, the Home
+   header while it floats over the hero photo). /lyrics and /artist are not
+   under `.themed` at all - their header and footer keep their own colors. */
+:root {
+  --page: #000000;
+  --page-fg: #ffffff;
+}
+html:not(.dark) .themed {
+  --page: #ffffff;
+  --page-fg: #111111;
+  --color-juow-soft: #111111;
+  --color-juow-accent: #9a7b00;
+  background: var(--page);
+  color: var(--color-juow-soft);
+}
+.themed {
+  min-height: 100vh;
+  background: var(--page);
+}
+html:not(.dark) .themed .theme-fixed {
+  --page: #000000;
+  --page-fg: #ffffff;
+  --color-juow-soft: #f5f5fc;
+  --color-juow-accent: #feec93;
+}
+html:not(.dark) body:has(.themed) {
+  background: #ffffff;
 }
 
 @layer base {

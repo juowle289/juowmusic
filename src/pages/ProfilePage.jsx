@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Navigate, Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, Link, useSearchParams } from "react-router-dom";
 import {
   ResponsiveContainer,
   BarChart,
@@ -16,7 +16,6 @@ import {
 } from "recharts";
 import { motion } from "framer-motion";
 import {
-  ArrowLeft,
   Music4,
   Clock,
   Headphones,
@@ -200,7 +199,7 @@ function StatCard({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
-      className="rounded-lg border border-white/10 bg-white/5 p-5"
+      className="rounded-lg border border-page-fg/10 bg-page-fg/5 p-5"
     >
       <div className="flex items-center gap-2 text-juow-accent">
         <Icon className="size-5" />
@@ -216,7 +215,7 @@ function StatCard({
 
 function ChartCard({ title, children }) {
   return (
-    <div className="rounded-lg border border-white/10 bg-white/5 p-5">
+    <div className="rounded-lg border border-page-fg/10 bg-page-fg/5 p-5">
       <h3 className="mb-4 font-[family-name:var(--font-anton)] text-lg text-juow-soft">
         {title}
       </h3>
@@ -233,8 +232,8 @@ function SidebarTabButton({ active, onClick, icon: Icon, children }) {
       className={cn(
         "flex w-full items-center gap-2.5 border-l-2 px-4 py-3 text-left text-sm font-medium whitespace-nowrap transition-colors",
         active
-          ? "border-juow-accent bg-white/5 text-juow-accent"
-          : "border-transparent text-juow-soft/60 hover:bg-white/5 hover:text-juow-soft",
+          ? "border-juow-accent bg-page-fg/5 text-juow-accent"
+          : "border-transparent text-juow-soft/60 hover:bg-page-fg/5 hover:text-juow-soft",
       )}
     >
       <Icon className="size-4 shrink-0" />
@@ -246,7 +245,6 @@ function SidebarTabButton({ active, onClick, icon: Icon, children }) {
 export default function ProfilePage() {
   useDocumentTitle("Juowle | Profile");
   const { user, initializing, updateUserProfile, reauthenticate } = useAuth();
-  const navigate = useNavigate();
   const { t, lang, setLang } = useLanguage();
   const { theme, setTheme } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -294,17 +292,12 @@ export default function ProfilePage() {
   // who's actually still logged in straight back out. Wait for it first.
   if (initializing) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-black">
+      <div className="flex min-h-screen items-center justify-center bg-page">
         <MusicLoader />
       </div>
     );
   }
   if (!user) return <Navigate to="/login" replace />;
-
-  const goBack = () => {
-    if (window.history.length > 1) navigate(-1);
-    else navigate("/");
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -355,16 +348,8 @@ export default function ProfilePage() {
 
   return (
     <div className="pb-28">
-      <header className="border-b border-white/10 px-4 pt-24 pb-5 sm:px-8 md:px-16">
+      <header className="border-b border-page-fg/10 px-4 pt-24 pb-5 sm:px-8 md:px-16">
         <div className="w-full">
-          <button
-            type="button"
-            onClick={goBack}
-            className="mb-3 flex items-center gap-1.5 text-sm text-juow-soft/60 transition-colors hover:text-juow-accent"
-          >
-            <ArrowLeft className="size-4" /> {t("profile.back")}
-          </button>
-
           <div className="flex flex-wrap items-center gap-4">
             <span className="grid size-14 shrink-0 place-items-center rounded-full bg-juow-soft text-[color:var(--juow-on-soft,#000)]">
               <User className="size-6" />
@@ -384,13 +369,13 @@ export default function ProfilePage() {
             {!historyLoading && (
               <div className="ml-auto flex items-center gap-5 pl-1">
                 <div className="text-right">
-                  <p className="flex items-center justify-end gap-1 text-lg font-bold text-white">
+                  <p className="flex items-center justify-end gap-1 text-lg font-bold text-page-fg">
                     <Headphones className="size-4 text-juow-accent" /> {stats.totalPlays}
                   </p>
                   <p className="text-xs text-juow-soft/50">plays</p>
                 </div>
                 <div className="text-right">
-                  <p className="flex items-center justify-end gap-1 text-lg font-bold text-white">
+                  <p className="flex items-center justify-end gap-1 text-lg font-bold text-page-fg">
                     <Flame className="size-4 text-juow-accent" /> {stats.streakDays}
                   </p>
                   <p className="text-xs text-juow-soft/50">day streak</p>
@@ -403,7 +388,7 @@ export default function ProfilePage() {
 
       <main className="w-full px-4 py-10 sm:px-8 md:px-16">
         <div className="flex flex-col gap-8 md:flex-row">
-          <nav className="flex shrink-0 divide-x divide-white/10 border border-white/10 md:w-48 md:flex-col md:divide-x-0 md:divide-y">
+          <nav className="flex shrink-0 divide-x divide-page-fg/10 border border-page-fg/10 md:w-48 md:flex-col md:divide-x-0 md:divide-y">
             <SidebarTabButton
               active={tab === "overview"}
               onClick={() => setSearchParams({}, { replace: true })}
@@ -457,7 +442,7 @@ export default function ProfilePage() {
             {isAdmin && (
               <Link
                 to="/admin"
-                className="mt-2 flex w-full items-center gap-2.5 border-l-2 border-transparent px-4 py-3 text-left text-sm font-medium whitespace-nowrap text-juow-accent/80 transition-colors hover:bg-white/5 hover:text-juow-accent"
+                className="mt-2 flex w-full items-center gap-2.5 border-l-2 border-transparent px-4 py-3 text-left text-sm font-medium whitespace-nowrap text-juow-accent/80 transition-colors hover:bg-page-fg/5 hover:text-juow-accent"
               >
                 <ShieldCheck className="size-4 shrink-0" />
                 Admin dashboard
@@ -466,7 +451,7 @@ export default function ProfilePage() {
           </nav>
 
           {tab === "settings" && (
-            <nav className="flex shrink-0 divide-x divide-white/10 border border-white/10 md:w-44 md:flex-col md:divide-x-0 md:divide-y">
+            <nav className="flex shrink-0 divide-x divide-page-fg/10 border border-page-fg/10 md:w-44 md:flex-col md:divide-x-0 md:divide-y">
               <SidebarTabButton
                 active={settingsTab === "account"}
                 onClick={() => setSettingsTab("account")}
@@ -544,7 +529,7 @@ export default function ProfilePage() {
                           >
                             <CartesianGrid
                               strokeDasharray="3 3"
-                              stroke="rgba(255,255,255,0.08)"
+                              stroke="currentColor" strokeOpacity={0.1}
                               horizontal={false}
                             />
                             <XAxis type="number" hide />
@@ -559,8 +544,8 @@ export default function ProfilePage() {
                             <Tooltip
                               cursor={{ fill: "rgba(254,236,147,0.08)" }}
                               contentStyle={{
-                                background: "#000",
-                                border: "1px solid rgba(255,255,255,0.1)",
+                                background: "var(--page)",
+                                border: "1px solid color-mix(in srgb, var(--page-fg) 12%, transparent)",
                                 borderRadius: 8,
                               }}
                               labelStyle={{ color: ACCENT }}
@@ -602,7 +587,7 @@ export default function ProfilePage() {
                             </defs>
                             <CartesianGrid
                               strokeDasharray="3 3"
-                              stroke="rgba(255,255,255,0.08)"
+                              stroke="currentColor" strokeOpacity={0.1}
                               vertical={false}
                             />
                             <XAxis
@@ -619,8 +604,8 @@ export default function ProfilePage() {
                             />
                             <Tooltip
                               contentStyle={{
-                                background: "#000",
-                                border: "1px solid rgba(255,255,255,0.1)",
+                                background: "var(--page)",
+                                border: "1px solid color-mix(in srgb, var(--page-fg) 12%, transparent)",
                                 borderRadius: 8,
                               }}
                               labelStyle={{ color: ACCENT }}
@@ -666,8 +651,8 @@ export default function ProfilePage() {
                               </Pie>
                               <Tooltip
                                 contentStyle={{
-                                  background: "#000",
-                                  border: "1px solid rgba(255,255,255,0.1)",
+                                  background: "var(--page)",
+                                  border: "1px solid color-mix(in srgb, var(--page-fg) 12%, transparent)",
                                   borderRadius: 8,
                                 }}
                               />
@@ -698,7 +683,7 @@ export default function ProfilePage() {
                       </ChartCard>
 
                       <ChartCard title="Recently played">
-                        <ul className="divide-y divide-white/10">
+                        <ul className="divide-y divide-page-fg/10">
                           {stats.topSongs.slice(0, 4).map((song) => (
                             <li key={song.slug}>
                               <Link
@@ -760,7 +745,7 @@ export default function ProfilePage() {
                           value={username}
                           onChange={(e) => setUsername(e.target.value)}
                           required
-                          className="h-11 rounded-none border-white/20 bg-white/5 text-juow-soft"
+                          className="h-11 rounded-none border-page-fg/20 bg-page-fg/5 text-juow-soft"
                         />
                       </div>
 
@@ -776,7 +761,7 @@ export default function ProfilePage() {
                           type="email"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          className="h-11 rounded-none border-white/20 bg-white/5 text-juow-soft"
+                          className="h-11 rounded-none border-page-fg/20 bg-page-fg/5 text-juow-soft"
                         />
                       </div>
 
@@ -796,7 +781,7 @@ export default function ProfilePage() {
                             onChange={(e) => setCurrentPassword(e.target.value)}
                             required
                             placeholder="Needed to confirm any change"
-                            className="h-11 rounded-none border-white/20 bg-white/5 pr-10 text-juow-soft"
+                            className="h-11 rounded-none border-page-fg/20 bg-page-fg/5 pr-10 text-juow-soft"
                           />
                           <button
                             type="button"
@@ -829,7 +814,7 @@ export default function ProfilePage() {
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                           placeholder="Leave blank to keep your current password"
-                          className="h-11 rounded-none border-white/20 bg-white/5 text-juow-soft"
+                          className="h-11 rounded-none border-page-fg/20 bg-page-fg/5 text-juow-soft"
                         />
                       </div>
 
@@ -871,7 +856,7 @@ export default function ProfilePage() {
                         <p className="text-sm font-medium text-juow-soft/80">
                           {t("settings.appearance.language")}
                         </p>
-                        <div className="mt-2 inline-flex overflow-hidden rounded-lg border border-white/15">
+                        <div className="mt-2 inline-flex overflow-hidden rounded-lg border border-page-fg/15">
                           <button
                             type="button"
                             onClick={() => setLang("en")}
@@ -903,7 +888,7 @@ export default function ProfilePage() {
                         <p className="text-sm font-medium text-juow-soft/80">
                           {t("settings.appearance.theme")}
                         </p>
-                        <div className="mt-2 inline-flex overflow-hidden rounded-lg border border-white/15">
+                        <div className="mt-2 inline-flex overflow-hidden rounded-lg border border-page-fg/15">
                           <button
                             type="button"
                             onClick={() => setTheme("light")}

@@ -16,6 +16,7 @@ import {
 import SiteFooter from '@/components/SiteFooter';
 import Loader from '@/components/Loader';
 import useCoverPalette from '@/hooks/useCoverPalette';
+import { useHeaderThemeStore } from '@/stores/useHeaderThemeStore';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
@@ -607,6 +608,16 @@ export default function ArtistPage() {
   // pick up a color actually lifted from the artist photo instead of a
   // hardcoded tan/navy pair.
   const avatarPalette = useCoverPalette(artist?.avatarImg);
+  // Tint the site header with the avatar's flat dominant color (same as the
+  // /lyrics header does with the cover), instead of the generic black bar.
+  const setHeaderTheme = useHeaderThemeStore((st) => st.setTheme);
+  const clearHeaderTheme = useHeaderThemeStore((st) => st.clearTheme);
+  const hasArtist = Boolean(artist);
+  useEffect(() => {
+    if (!hasArtist) return undefined;
+    setHeaderTheme({ bg: avatarPalette.solid, isLight: avatarPalette.isLight });
+    return clearHeaderTheme;
+  }, [hasArtist, avatarPalette.solid, avatarPalette.isLight, setHeaderTheme, clearHeaderTheme]);
   const bioBg = `linear-gradient(270deg, ${tint(avatarPalette.accent, 0.35, 1)} 0%, ${tint(avatarPalette.accent, 0.35, 0.1)} 100%, rgb(245,245,251) 100%)`;
 
   const popularLinks = useMemo(

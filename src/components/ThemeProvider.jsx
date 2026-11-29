@@ -14,14 +14,10 @@ const ThemeContext = createContext(null);
  * already using it (mainly the shadcn/ui primitives in components/ui,
  * which are built on the light/dark CSS variables in index.css).
  *
- * Scope note: most of this app's own pages (Home, Lyrics, Profile's
- * Overview/Explore tabs, the player, etc.) were built with a single fixed
- * dark look using hardcoded colors rather than theme tokens, so flipping
- * this toggle visibly re-themes the Settings area (and anything else
- * built on `bg-background`/`text-foreground`) but won't yet change those
- * hardcoded pages - that would need each of them individually converted
- * to theme tokens, which is a bigger follow-up, not something this
- * toggle can retrofit on its own.
+ * Scope: light mode re-skins Home, Explore and Profile (their header, footer
+ * and surfaces, via the `.themed` tokens in index.css). /lyrics and /artist
+ * keep their own song/artist-colored header and footer, and the audio player
+ * stays dark in both modes.
  */
 export default function ThemeProvider({ children, defaultTheme = 'dark' }) {
   const [theme, setThemeState] = useState(() => {

@@ -40,7 +40,7 @@ export default function NotificationsPanel() {
       </div>
 
       {notifications.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 border border-dashed border-white/15 px-6 py-14 text-center">
+        <div className="flex flex-col items-center gap-3 border border-dashed border-page-fg/15 px-6 py-14 text-center">
           <UserRoundX className="size-8 text-juow-soft/30" aria-hidden />
           <p className="text-sm text-juow-soft/60">
             You&apos;re not following any artists yet. Hit the{' '}
@@ -49,9 +49,9 @@ export default function NotificationsPanel() {
           </p>
         </div>
       ) : (
-        <ul className="flex flex-col divide-y divide-white/10 border border-white/10">
+        <ul className="flex flex-col divide-y divide-page-fg/10 border border-page-fg/10">
           {notifications.map((n) => (
-            <li key={n.slug} className={cn('flex items-center gap-4 px-4 py-4 sm:px-5', n.unread && 'bg-white/[0.03]')}>
+            <li key={n.slug} className={cn('flex items-center gap-4 px-4 py-4 sm:px-5', n.unread && 'bg-page-fg/[0.03]')}>
               <img
                 src={n.avatarImg}
                 alt=""

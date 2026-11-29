@@ -140,7 +140,7 @@ export default function ActivityLogPanel({ user, reauthenticate }) {
               return (
                 <li
                   key={entry.id}
-                  className="flex items-center gap-3 rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm"
+                  className="flex items-center gap-3 rounded-lg border border-page-fg/10 bg-page-fg/5 px-4 py-3 text-sm"
                 >
                   <Icon className="size-4 shrink-0 text-juow-accent" />
                   <div className="min-w-0 flex-1">
@@ -163,7 +163,7 @@ export default function ActivityLogPanel({ user, reauthenticate }) {
                     <button
                       type="button"
                       onClick={() => setRestoreTarget(entry)}
-                      className="shrink-0 rounded-full p-1.5 text-juow-soft/40 hover:bg-white/10 hover:text-juow-accent"
+                      className="shrink-0 rounded-full p-1.5 text-juow-soft/40 hover:bg-page-fg/10 hover:text-juow-accent"
                       aria-label={t('activity.restore')}
                     >
                       <RotateCcw className="size-4" />
@@ -180,7 +180,7 @@ export default function ActivityLogPanel({ user, reauthenticate }) {
 
           {pageCount > 1 && (
             <div className="mt-4 flex items-center justify-between text-sm text-juow-soft/60">
-              <Button type="button" variant="outline" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="gap-1 border-white/15 bg-transparent text-juow-soft hover:bg-white/10">
+              <Button type="button" variant="outline" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="gap-1 border-page-fg/15 bg-transparent text-juow-soft hover:bg-page-fg/10">
                 <ChevronLeft className="size-3.5" /> {t('activity.page.prev')}
               </Button>
               <span>{t('activity.page.of').replace('{current}', page + 1).replace('{total}', pageCount)}</span>
@@ -190,7 +190,7 @@ export default function ActivityLogPanel({ user, reauthenticate }) {
                 size="sm"
                 disabled={page >= pageCount - 1}
                 onClick={() => setPage((p) => p + 1)}
-                className="gap-1 border-white/15 bg-transparent text-juow-soft hover:bg-white/10"
+                className="gap-1 border-page-fg/15 bg-transparent text-juow-soft hover:bg-page-fg/10"
               >
                 {t('activity.page.next')} <ChevronRight className="size-3.5" />
               </Button>
@@ -226,7 +226,7 @@ export default function ActivityLogPanel({ user, reauthenticate }) {
               onChange={(e) => setPassword(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && !verifying && handleUnlock()}
               autoFocus
-              className="border-white/20 bg-white/5 text-juow-soft"
+              className="border-page-fg/20 bg-page-fg/5 text-juow-soft"
             />
           </div>
         )}

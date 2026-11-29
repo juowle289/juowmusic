@@ -35,7 +35,9 @@ function useHeaderConfig() {
     return { variant: 'section', menuItems: [], homeMenu: true };
   }
   if (exploreMatch) {
-    return { variant: 'section', menuItems: [] };
+    // Like Profile: no sections of its own, so keep the home-style menu
+    // (Artists / Tracks / Contact) next to Explore.
+    return { variant: 'section', menuItems: [], homeMenu: true };
   }
 
   return null;
@@ -43,6 +45,9 @@ function useHeaderConfig() {
 
 export default function AppLayout() {
   const headerConfig = useHeaderConfig();
+  // Light/dark mode only re-skins Home, Explore and Profile; /lyrics and
+  // /artist keep their own song/artist-colored header and footer.
+  const themedRoute = Boolean(useMatch('/') || useMatch('/explore') || useMatch('/profile'));
   useListeningTracker();
   useHashScroll();
 
@@ -65,7 +70,7 @@ export default function AppLayout() {
   }, []);
 
   return (
-    <>
+    <div className={themedRoute ? 'themed' : undefined}>
       {headerConfig && (
         <AppHeader
           variant={headerConfig.variant}
@@ -76,7 +81,10 @@ export default function AppLayout() {
       )}
       <Outlet />
       <ScrollToTop />
-      <GlobalAudioPlayer />
-    </>
+      {/* The player is dark by design in both modes. */}
+      <div className="theme-fixed contents">
+        <GlobalAudioPlayer />
+      </div>
+    </div>
   );
 }

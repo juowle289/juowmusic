@@ -58,7 +58,7 @@ export async function buildPublicIndex() {
     .filter((d) => isPublished(d.data()))
     .map((d) => {
       const x = d.data();
-      return { id: d.id, n: x.displayName || '', g: x.genre || '', av: x.avatarImg || '', fl: x.countryFlag || '' };
+      return { id: d.id, n: x.displayName || '', g: x.genre || '', av: x.avatarImg || '', fl: x.countryFlag || '', co: x.country || '' };
     });
   return { songs, artists };
 }

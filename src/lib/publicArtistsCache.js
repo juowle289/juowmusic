@@ -40,6 +40,7 @@ export const usePublicArtistsStore = create((set, get) => ({
           genre: x.g ?? '',
           img: x.av,
           flag: x.fl ?? '',
+          country: x.co ?? '',
           to: `/artist/${x.id}`,
         }));
         set({ artists, loaded: true });

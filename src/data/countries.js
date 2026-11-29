@@ -7,10 +7,10 @@ const FLAG_BASE = 'https://c47ipy4nf5mpbbsp.public.blob.vercel-storage.com/image
  * the type-to-search box find them ("usa" -> United States).
  */
 export const BUILTIN_COUNTRIES = [
-  { id: 'canada', name: 'Canada', flag: `${FLAG_BASE}/Canada.webp`, aliases: [], builtin: true },
-  { id: 'south-korea', name: 'South Korea', flag: `${FLAG_BASE}/SouthKorea.webp`, aliases: ['Korea', 'Republic of Korea', 'Han Quoc'], builtin: true },
-  { id: 'united-states', name: 'United States', flag: `${FLAG_BASE}/US.webp`, aliases: ['US', 'USA', 'America', 'My'], builtin: true },
-  { id: 'vietnam', name: 'Vietnam', flag: `${FLAG_BASE}/VIETNAM.webp`, aliases: ['Viet Nam', 'VN', 'Viet Nam'], builtin: true },
+  { id: 'canada', iso: '124', name: 'Canada', flag: `${FLAG_BASE}/Canada.webp`, aliases: [], builtin: true },
+  { id: 'south-korea', iso: '410', name: 'South Korea', flag: `${FLAG_BASE}/SouthKorea.webp`, aliases: ['Korea', 'Republic of Korea', 'Han Quoc'], builtin: true },
+  { id: 'united-states', iso: '840', name: 'United States', flag: `${FLAG_BASE}/US.webp`, aliases: ['US', 'USA', 'America', 'My'], builtin: true },
+  { id: 'vietnam', iso: '704', name: 'Vietnam', flag: `${FLAG_BASE}/VIETNAM.webp`, aliases: ['Viet Nam', 'VN', 'Viet Nam'], builtin: true },
 ];
 
 /** Built-in + custom (Firestore) countries, one per name (built-in wins),

@@ -4,8 +4,11 @@ import { motion } from 'framer-motion';
 import { Radio, Search, X } from 'lucide-react';
 import CountryGlobe from '@/components/CountryGlobe';
 import SiteFooter from '@/components/SiteFooter';
-import NewArrivals from '@/components/NewArrivals';
 import { playableTracks } from '@/data/playableTracks';
+import { ARTISTS_BY_SLUG } from '@/data/artists';
+import { BUILTIN_COUNTRIES, findCountry } from '@/data/countries';
+import { usePublicSongsStore } from '@/lib/publicSongsCache';
+import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 import { SONG_COUNTRY_ID, COUNTRY_NAMES_BY_ID } from '@/data/songCountries';
 import { handleImageError } from '@/lib/imageFallback';
 import { cn } from '@/lib/utils';
@@ -118,7 +121,7 @@ function LogRow({ index, song, countryName }) {
   return (
     <Link
       to={`/lyrics/${song.slug}`}
-      className="group flex items-center gap-4 border-b border-white/8 px-2 py-3 transition-colors hover:bg-juow-accent sm:px-4"
+      className="group flex items-center gap-4 border-b border-page-fg/8 px-2 py-3 transition-colors hover:bg-juow-accent sm:px-4"
     >
       <span className="w-10 shrink-0 font-mono text-xs text-juow-soft/30 tabular-nums group-hover:text-black/50">
         {String(index).padStart(2, '0')}
@@ -142,17 +145,37 @@ export default function ExplorePage() {
   const [query, setQuery] = useState('');
   const [visibleLogGroups, setVisibleLogGroups] = useState(LOG_PAGE_SIZE);
 
-  const availableCountryIds = useMemo(() => [...new Set(Object.values(SONG_COUNTRY_ID))], []);
+  // Songs created in the admin join the hand-written ones. Their country is
+  // the artist's country (a built-in artist page, or an admin artist's
+  // `country`), matched to the globe's numeric country id.
+  const adminSongs = usePublicSongsStore((st) => st.songs);
+  const adminArtists = usePublicArtistsStore((st) => st.artists);
+  const allTracks = useMemo(
+    () => [...playableTracks, ...adminSongs.filter((a) => !playableTracks.some((t) => t.slug === a.slug))],
+    [adminSongs],
+  );
+  const countryIdOf = (song) => {
+    if (SONG_COUNTRY_ID[song.slug]) return SONG_COUNTRY_ID[song.slug];
+    const countryName =
+      ARTISTS_BY_SLUG[song.artistSlug]?.countryName ?? adminArtists.find((a) => a.slug === song.artistSlug)?.country ?? '';
+    return findCountry(BUILTIN_COUNTRIES, countryName)?.iso ?? null;
+  };
+  const availableCountryIds = useMemo(
+    () => [...new Set([...Object.values(SONG_COUNTRY_ID), ...allTracks.map(countryIdOf).filter(Boolean)])],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allTracks, adminArtists],
+  );
 
   const songsByCountry = useMemo(() => {
     const map = new Map();
     availableCountryIds.forEach((id) => map.set(id, []));
-    playableTracks.forEach((song) => {
-      const id = SONG_COUNTRY_ID[song.slug];
+    allTracks.forEach((song) => {
+      const id = countryIdOf(song);
       if (id && map.has(id)) map.get(id).push(song);
     });
     return map;
-  }, [availableCountryIds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availableCountryIds, allTracks, adminArtists]);
 
   // Both Presets and Station Log read from this one filtered list, so
   // typing in the single search box narrows both at once instead of
@@ -168,7 +191,7 @@ export default function ExplorePage() {
 
   // "On Air" shelf: tuned to one frequency (the selected country) once
   // something's been picked, otherwise it's scanning the whole band.
-  const onAirSongs = selectedCountryId ? (songsByCountry.get(selectedCountryId) ?? []) : playableTracks;
+  const onAirSongs = selectedCountryId ? (songsByCountry.get(selectedCountryId) ?? []) : allTracks;
 
   const stationName = selectedCountryId ? (COUNTRY_NAMES_BY_ID[selectedCountryId] ?? selectedCountryId) : 'Scanning…';
 
@@ -180,7 +203,7 @@ export default function ExplorePage() {
   const hasMoreLogGroups = !query.trim() && filteredCountryIds.length > visibleLogGroups;
 
   return (
-    <div className="min-h-screen bg-black text-juow-soft">
+    <div className="min-h-screen bg-page text-juow-soft">
       <main className="mx-auto px-4 pt-28 pb-20 sm:px-8 md:px-16 lg:w-4/5 lg:max-w-[1400px] lg:px-0">
         {/* ---- The Dial (left) + On Air (right), side by side. Roughly
              55/45 - the globe/search column needs the extra room, but
@@ -189,7 +212,7 @@ export default function ExplorePage() {
              the taller one (CSS grid's default item stretch, no JS
              height math needed) - On Air scrolls internally to match
              rather than pushing the row taller. ---- */}
-        <div className="relative left-1/2 mt-10 w-screen -translate-x-1/2 overflow-hidden bg-black py-16">
+        <div className="relative left-1/2 mt-10 w-screen -translate-x-1/2 overflow-hidden bg-black py-16 theme-fixed">
           <Starfield />
 
           <div className="relative mx-auto grid gap-10 px-4 sm:px-8 md:px-16 md:grid-cols-[1.2fr_1fr] lg:w-4/5 lg:max-w-[1400px] lg:px-0">
@@ -224,7 +247,7 @@ export default function ExplorePage() {
                     narrows both the presets row and the Station Log
                     below together. */}
                 <div className="mx-auto mt-8 max-w-md">
-                  <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 focus-within:border-juow-accent">
+                  <div className="flex items-center gap-2 rounded-full border border-page-fg/15 bg-page-fg/[0.04] px-4 py-2 focus-within:border-juow-accent">
                     <Search className="size-4 shrink-0 text-juow-soft/40" />
                     <input
                       type="text"
@@ -257,7 +280,7 @@ export default function ExplorePage() {
                           'flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm whitespace-nowrap transition-colors',
                           selectedCountryId === id
                             ? 'border-juow-accent bg-juow-accent/10 text-juow-accent'
-                            : 'border-white/15 text-juow-soft/80 hover:border-juow-accent hover:text-juow-accent',
+                            : 'border-page-fg/15 text-juow-soft/80 hover:border-juow-accent hover:text-juow-accent',
                         )}
                       >
                         <span
@@ -292,7 +315,7 @@ export default function ExplorePage() {
                       <OnAirCard
                         key={song.slug}
                         song={song}
-                        countryName={COUNTRY_NAMES_BY_ID[SONG_COUNTRY_ID[song.slug]] ?? ''}
+                        countryName={COUNTRY_NAMES_BY_ID[countryIdOf(song)] ?? ''}
                         dimmed={hoveredSlug !== null && hoveredSlug !== song.slug}
                         onHover={setHoveredSlug}
                       />
@@ -309,7 +332,7 @@ export default function ExplorePage() {
           <h2 className="font-[family-name:var(--font-anton)] text-2xl tracking-wide text-juow-soft md:text-3xl">Station Log</h2>
           <p className="mt-1 text-sm text-juow-soft/45">Every frequency this radio has ever logged, grouped by country.</p>
 
-          <div className="mt-6 divide-y divide-white/8 rounded-lg border border-white/10">
+          <div className="mt-6 divide-y divide-page-fg/8 rounded-lg border border-page-fg/10">
             {logIds.length === 0 ? (
               <p className="px-4 py-6 text-center text-sm text-juow-soft/35">No countries match &quot;{query}&quot;.</p>
             ) : (
@@ -321,7 +344,7 @@ export default function ExplorePage() {
                     <button
                       type="button"
                       onClick={() => setSelectedCountryId((cur) => (cur === id ? null : id))}
-                      className="flex w-full items-center justify-between bg-white/[0.03] px-2 py-2.5 text-left sm:px-4"
+                      className="flex w-full items-center justify-between bg-page-fg/[0.03] px-2 py-2.5 text-left sm:px-4"
                     >
                       <span className="font-mono text-xs tracking-widest text-juow-accent uppercase">
                         Tuning: {COUNTRY_NAMES_BY_ID[id] ?? id}
@@ -342,7 +365,7 @@ export default function ExplorePage() {
               <button
                 type="button"
                 onClick={() => setVisibleLogGroups((v) => v + LOG_PAGE_SIZE)}
-                className="rounded-full border border-white/15 px-4 py-1.5 text-sm text-juow-soft/70 hover:border-juow-accent hover:text-juow-accent"
+                className="rounded-full border border-page-fg/15 px-4 py-1.5 text-sm text-juow-soft/70 hover:border-juow-accent hover:text-juow-accent"
               >
                 Load more countries
               </button>
@@ -350,7 +373,6 @@ export default function ExplorePage() {
           )}
         </Reveal>
 
-        <NewArrivals className="px-4 pb-16 sm:px-8 md:px-16" />
       </main>
 
       <SiteFooter dark />

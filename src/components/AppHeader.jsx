@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { LogOut, Menu, Settings, User, X } from "lucide-react";
+import { LogOut, Menu, Moon, Settings, Sun, User, X } from "lucide-react";
 import SearchBox from "@/components/SearchBox";
 import { cn } from "@/lib/utils";
 import {
@@ -11,6 +11,7 @@ import {
 } from "@/hooks/useHeaderScroll";
 import { HOME_NAV } from "@/config/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/components/ThemeProvider";
 import { handleImageError } from '@/lib/imageFallback';
 import { useHeaderThemeStore } from "@/stores/useHeaderThemeStore";
 
@@ -32,6 +33,9 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
   const displayName = user?.displayName || user?.email;
   const exploreActive = useMatch('/explore');
   const lyricMatch = useMatch('/lyrics/:slug');
+  const artistMatch = useMatch('/artist/:slug');
+  const profileMatch = useMatch('/profile');
+  const { theme, toggleTheme } = useTheme();
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -46,6 +50,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
 
   const isHome = variant === "home";
   const isLyric = Boolean(lyricMatch);
+  const isArtist = Boolean(artistMatch);
   // Lyric + artist pages: the header starts out with the home-page menu, then
   // swaps to the page's own sections (no Explore) once the hero has scrolled
   // out of view, and swaps back when it's visible again.
@@ -72,7 +77,18 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
   // underline, search bar etc. follow without touching each class. Panels that
   // keep their own black background re-set the tokens (see HEADER_PANEL_TOKENS).
   const headerTheme = useHeaderThemeStore((s) => s.theme);
-  const themed = isLyric && headerTheme ? headerTheme : null;
+  const themed = (isLyric || isArtist) && headerTheme ? headerTheme : null;
+
+  // Light/dark mode only re-skins Home, Explore and Profile. Elsewhere (and
+  // over the Home hero photo, before the page is scrolled) the header keeps
+  // its dark look, so the dropdowns stay dark too.
+  const themedRoute = isHome || Boolean(exploreActive) || Boolean(profileMatch);
+  const fixedLook = !themedRoute || (isHome && !scrolled);
+  const panelClass = fixedLook
+    ? "border-white/10 bg-black [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]"
+    : "border-page-fg/10 bg-page";
+  const ThemeIcon = theme === "dark" ? Sun : Moon;
+  const themeLabel = theme === "dark" ? "Light mode" : "Dark mode";
   const headerStyle = themed
     ? {
         backgroundColor: themed.bg,
@@ -86,10 +102,11 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
     <header
       className={cn(
         "fixed inset-x-0 top-0 z-[102] flex h-14 items-center justify-between px-4 text-juow-soft transition-colors duration-300 sm:h-[4.3rem] sm:px-7",
+        themedRoute && fixedLook && "theme-fixed",
         themed
           ? "border-b border-transparent"
           : scrolled
-            ? "border-b border-white/10 bg-black/80 backdrop-blur-md"
+            ? "border-b border-page-fg/10 bg-page/80 backdrop-blur-md"
             : "border-b border-transparent bg-transparent",
       )}
       style={headerStyle}
@@ -139,7 +156,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
       </div>
 
       <div className="flex items-center gap-3 sm:gap-4">
-        <SearchBox />
+        <SearchBox fixedLook={fixedLook} />
 
         {user ? (
           <div ref={accountRef} className="relative hidden md:block">
@@ -162,7 +179,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
                   exit={{ opacity: 0, y: -8, scale: 0.97 }}
                   transition={{ duration: 0.18, ease: "easeOut" }}
                   style={{ transformOrigin: "top right" }}
-                  className="absolute right-0 top-[calc(100%+0.6rem)] w-48 overflow-hidden rounded-[2px] border border-white/10 bg-black shadow-2xl [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93]"
+                  className={cn("absolute right-0 top-[calc(100%+0.6rem)] w-48 overflow-hidden rounded-[2px] border shadow-2xl", panelClass)}
                 >
                   <Link
                     to="/profile"
@@ -180,11 +197,18 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
                   </Link>
                   <button
                     type="button"
+                    onClick={toggleTheme}
+                    className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-juow-soft transition-colors hover:bg-juow-accent hover:text-black"
+                  >
+                    <ThemeIcon className="size-4" /> {themeLabel}
+                  </button>
+                  <button
+                    type="button"
                     onClick={async () => {
                       await logout();
                       setAccountOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 border-t border-white/10 px-4 py-3 text-left text-sm text-red-500 transition-colors hover:bg-red-500 hover:text-white"
+                    className="flex w-full items-center gap-2 border-t border-page-fg/10 px-4 py-3 text-left text-sm text-red-500 transition-colors hover:bg-red-500 hover:text-white"
                   >
                     <LogOut className="size-4" /> Log out
                   </button>
@@ -225,7 +249,8 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
 
       <div
         className={cn(
-          "fixed right-0 top-0 z-[101] h-dvh w-[80%] max-w-xs overflow-y-auto bg-black px-6 py-20 shadow-2xl transition-transform duration-300 lg:hidden [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93]",
+          "fixed right-0 top-0 z-[101] h-dvh w-[80%] max-w-xs overflow-y-auto px-6 py-20 shadow-2xl transition-transform duration-300 lg:hidden",
+          panelClass,
           mobileOpen ? "translate-x-0" : "translate-x-full",
         )}
       >
@@ -256,7 +281,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
           })}
         </nav>
 
-        <div className="mt-8 space-y-4 border-t border-white/10 pt-6">
+        <div className="mt-8 space-y-4 border-t border-page-fg/10 pt-6">
           {user ? (
             <>
               <Link
@@ -273,6 +298,13 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
               >
                 <Settings className="size-4" /> Settings
               </Link>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="flex items-center gap-2 text-lg text-juow-soft hover:text-juow-accent"
+              >
+                <ThemeIcon className="size-4" /> {themeLabel}
+              </button>
               <button
                 type="button"
                 onClick={async () => {
@@ -304,7 +336,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
           )}
         </div>
 
-        <div className="absolute inset-x-6 bottom-8 space-y-2 text-sm text-white/70">
+        <div className="absolute inset-x-6 bottom-8 space-y-2 text-sm text-page-fg/70">
           <img
             src="https://c47ipy4nf5mpbbsp.public.blob.vercel-storage.com/images/logo-juowmusic.png" width={1254} height={1254}
             alt=""

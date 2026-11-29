@@ -18,7 +18,9 @@ import { handleImageError } from '@/lib/imageFallback';
  * page jumping back to the top the moment you clicked the search icon.
  * A plain absolutely-positioned dropdown avoids that entirely.
  */
-export default function SearchBox() {
+/** `fixedLook`: keep the dark dropdown regardless of light/dark mode (the
+ * header on /lyrics and /artist, and over the Home hero photo). */
+export default function SearchBox({ fixedLook = true }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -158,11 +160,16 @@ export default function SearchBox() {
             exit={{ opacity: 0, y: -8, scale: 0.97 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
             style={{ transformOrigin: 'top right' }}
-            className="absolute right-0 top-[calc(100%+0.75rem)] w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-[2px] border border-white/10 bg-black text-juow-soft shadow-2xl [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93]"
+            className={cn(
+              'absolute right-0 top-[calc(100%+0.75rem)] w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-[2px] border text-juow-soft shadow-2xl',
+              fixedLook
+                ? 'border-white/10 bg-black [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]'
+                : 'border-page-fg/10 bg-page',
+            )}
           >
             <div className="max-h-72 overflow-y-auto">
               {!hasResults && (
-                <p className="px-4 py-6 text-center text-sm text-white/50">No results found</p>
+                <p className="px-4 py-6 text-center text-sm text-page-fg/50">No results found</p>
               )}
 
               {results.map((result, index) => {
@@ -178,7 +185,7 @@ export default function SearchBox() {
                     onClick={() => goTo(item.link)}
                     onMouseEnter={() => setActiveIndex(index)}
                     className={cn(
-                      'flex w-full items-center gap-3 border-b border-white/10 px-3 py-3 text-left transition-colors',
+                      'flex w-full items-center gap-3 border-b border-page-fg/10 px-3 py-3 text-left transition-colors',
                       isActive ? 'bg-juow-accent text-black' : 'hover:bg-juow-accent hover:text-black',
                     )}
                   >

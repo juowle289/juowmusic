@@ -68,7 +68,7 @@ export default function StreakCard({ streakDays, insights, delay = 0 }) {
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
-      className="relative rounded-lg border border-white/10 bg-white/5 p-5"
+      className="relative rounded-lg border border-page-fg/10 bg-page-fg/5 p-5"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 text-juow-accent">
@@ -87,13 +87,13 @@ export default function StreakCard({ streakDays, insights, delay = 0 }) {
             onClick={() => setInfoOpen((v) => !v)}
             onMouseEnter={() => setInfoOpen(true)}
             onMouseLeave={() => setInfoOpen(false)}
-            className="flex size-6 items-center justify-center rounded-full text-juow-soft/40 transition-colors hover:bg-white/10 hover:text-juow-soft"
+            className="flex size-6 items-center justify-center rounded-full text-juow-soft/40 transition-colors hover:bg-page-fg/10 hover:text-juow-soft"
           >
             <Info className="size-4" />
           </button>
 
           {infoOpen && (
-            <div className="absolute top-full right-0 z-20 mt-2 w-64 rounded-lg border border-white/10 bg-[#111] p-4 text-xs leading-relaxed text-juow-soft/80 shadow-2xl">
+            <div className="absolute top-full right-0 z-20 mt-2 w-64 rounded-lg border border-page-fg/10 bg-page p-4 text-xs leading-relaxed text-juow-soft/80 shadow-2xl">
               <p className="mb-1.5 font-medium text-juow-soft">How streaks work</p>
               <p>
                 Your streak counts every day you&apos;ve listened to at least one song. It never resets - a quiet day
@@ -116,7 +116,7 @@ export default function StreakCard({ streakDays, insights, delay = 0 }) {
       {nudge && (
         <p
           className={cn(
-            'mt-3 border-t border-white/10 pt-3 text-xs leading-relaxed',
+            'mt-3 border-t border-page-fg/10 pt-3 text-xs leading-relaxed',
             nudge.tone === 'good' && 'text-emerald-400/80',
             nudge.tone === 'nudge' && 'text-juow-accent/90',
           )}

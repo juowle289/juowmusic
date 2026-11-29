@@ -66,14 +66,14 @@ const LEGAL_LINKS = ["Terms & conditions", "Privacy Policy", "Cookie Policy"];
 export default function SiteFooter({ dark = false, accent, className }) {
   return (
     <footer
-      className={cn("relative z-[1] border-t border-white/10 text-juow-soft", dark && !accent && "bg-black", className)}
+      className={cn("relative z-[1] border-t border-page-fg/10 text-juow-soft", dark && !accent && "bg-page", className)}
       style={
         accent
           ? {
               '--footer-accent': accent,
               borderTopColor: `${accent}33`,
               // The footer itself washes from the artist/song's own accent
-              // color down into near-black, instead of a flat bg-black -
+              // color down into near-black, instead of a flat bg-page -
               // keeps it visually tied to the page's palette above it.
               background: `linear-gradient(165deg, ${accent} 0%, #050505 65%)`,
             }
@@ -92,13 +92,13 @@ export default function SiteFooter({ dark = false, accent, className }) {
               className="h-9 w-auto"
               onError={handleImageError}
             />
-            <span className="font-[family-name:var(--font-anton)] text-lg tracking-wide text-white">Juowle</span>
+            <span className="font-[family-name:var(--font-anton)] text-lg tracking-wide text-page-fg">Juowle</span>
           </Link>
 
           {/* Nav + Legal, side by side on larger screens */}
           <div className="flex flex-wrap gap-x-16 gap-y-8">
             <nav aria-label="Footer">
-              <p className="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-white/35">Explore</p>
+              <p className="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-page-fg/35">Explore</p>
               <ul className="flex flex-col gap-2 text-sm">
                 {FOOTER_LINKS.map((link) =>
                   link.href.startsWith("/#") ? (
@@ -119,7 +119,7 @@ export default function SiteFooter({ dark = false, accent, className }) {
             </nav>
 
             <div>
-              <p className="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-white/35">Legal</p>
+              <p className="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-page-fg/35">Legal</p>
               <ul className="flex flex-col gap-2 text-sm">
                 {LEGAL_LINKS.map((label) => (
                   <li key={label} className="footer-link w-fit cursor-pointer transition-colors">
@@ -130,7 +130,7 @@ export default function SiteFooter({ dark = false, accent, className }) {
             </div>
 
             <div>
-              <p className="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-white/35">Follow</p>
+              <p className="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-page-fg/35">Follow</p>
               <div className="flex items-center gap-3.5">
                 {SOCIALS.map(({ label, href, Icon }) => (
                   <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} className="footer-link">
@@ -142,9 +142,9 @@ export default function SiteFooter({ dark = false, accent, className }) {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col-reverse items-center gap-3 border-t border-white/10 pt-6 text-xs text-white/35 sm:flex-row sm:justify-between">
+        <div className="mt-10 flex flex-col-reverse items-center gap-3 border-t border-page-fg/10 pt-6 text-xs text-page-fg/35 sm:flex-row sm:justify-between">
           <p>&copy; {new Date().getFullYear()} Juowle. All rights reserved.</p>
-          <p className="text-white/25">A solo-built home for the songs I keep coming back to.</p>
+          <p className="text-page-fg/25">A solo-built home for the songs I keep coming back to.</p>
         </div>
       </div>
 
