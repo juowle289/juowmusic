@@ -52,6 +52,7 @@ export async function buildPublicIndex() {
         r: x.releaseDate || '',
         u: tsMillis(x.updatedAt),
         p: x.audioSrc ? 1 : 0,
+        au: x.audioSrc || '',
       };
     });
   const artists = artistSnap.docs
@@ -121,6 +122,7 @@ export const usePublicSongsStore = create((set, get) => ({
           rawViews: x.v ?? 0,
           releaseDate: x.r ?? '',
           updatedAt: x.u ?? 0,
+          audioSrc: x.au ?? '',
         }));
         set({ songs, loaded: true });
       } catch {
@@ -140,6 +142,24 @@ export const usePublicSongsStore = create((set, get) => ({
     return get().loadAll();
   },
 }));
+
+const DEFAULT_VINYL = 'https://c47ipy4nf5mpbbsp.public.blob.vercel-storage.com/images/Collections/vinylMusicDisk.jpg';
+
+/** Playable tracks (with audio) for every published admin-created song in the
+ * public index - what the player queue merges in next to the static catalogue. */
+export function getAdminPlayableTracks() {
+  return usePublicSongsStore
+    .getState()
+    .songs.filter((s) => s.audioSrc)
+    .map((s) => ({
+      slug: s.slug,
+      songTitle: s.songTitle,
+      artistName: s.artistName,
+      coverSrc: s.coverSrc,
+      audioSrc: s.audioSrc,
+      vinylDiskSrc: DEFAULT_VINYL,
+    }));
+}
 
 /** { slug: {slug, songTitle, artistName, coverSrc} } for every Firestore
  * song currently cached - lets anything that already has a `tracksBySlug`

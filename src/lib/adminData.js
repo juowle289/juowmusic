@@ -142,7 +142,7 @@ function byUpdatedDesc(a, b) {
 export function makeAdminCollection(name) {
   const col = collection(db, name);
 
-  return {
+  const api = {
     /** All documents, newest-updated first. */
     async list() {
       const snap = await getDocs(col);
@@ -236,7 +236,49 @@ export function makeAdminCollection(name) {
       logAuditEvent('delete', name, id, existing.exists() ? labelFor(existing.data()) : null);
       refreshPublicCaches();
     },
+
+    /** Sets `status` ('published' | 'draft') on many docs at once - one batched
+     * write, one audit entry and one index rebuild instead of N of each. */
+    async bulkSetStatus(ids, status) {
+      for (let i = 0; i < ids.length; i += 400) {
+        const batch = writeBatch(db);
+        ids.slice(i, i + 400).forEach((id) => batch.update(doc(db, name, id), { status, updatedAt: serverTimestamp() }));
+        await batch.commit();
+      }
+      logAuditEvent('update', name, '(bulk)', `${ids.length} ${name}`, ['status']);
+      refreshPublicCaches();
+    },
+
+    /** Deletes many docs at once (batched, one audit entry, one index rebuild). */
+    async bulkRemove(ids) {
+      for (let i = 0; i < ids.length; i += 400) {
+        const batch = writeBatch(db);
+        ids.slice(i, i + 400).forEach((id) => batch.delete(doc(db, name, id)));
+        await batch.commit();
+      }
+      logAuditEvent('delete', name, '(bulk)', `${ids.length} ${name}`);
+      refreshPublicCaches();
+    },
+
+    /** Clones a song/artist as a new DRAFT with a free "-copy" slug (views
+     * reset to 0). Resolves to the new id. */
+    async duplicate(id) {
+      const src = await api.get(id);
+      if (!src) throw new Error('This record no longer exists.');
+      let newId = `${id}-copy`;
+      for (let n = 2; await api.exists(newId); n += 1) {
+        if (n > 20) throw new Error('Too many copies already - rename one first.');
+        newId = `${id}-copy-${n}`;
+      }
+      const titleField = name === 'songs' ? 'songTitle' : 'displayName';
+      const data = { ...src, status: 'draft', [titleField]: `${src[titleField] || id} (copy)` };
+      delete data.id;
+      delete data.views;
+      await api.create(data, newId);
+      return newId;
+    },
   };
+  return api;
 }
 
 export const songsAdmin = makeAdminCollection('songs');
@@ -346,3 +388,17 @@ export const countriesAdmin = {
     if (prev?.flag) deleteUploadedFlag(prev.flag);
   },
 };
+
+// ---- Backup ---------------------------------------------------------------
+
+/** Everything the admin manages, as one JSON-serialisable object (Firestore
+ * timestamps become ISO strings) - the "Download backup" button on the
+ * dashboard saves this to a file. */
+export async function exportBackup() {
+  const [songs, artists, countries] = await Promise.all([songsAdmin.list(), artistsAdmin.list(), countriesAdmin.list()]);
+  const clean = (list) =>
+    list.map((item) =>
+      JSON.parse(JSON.stringify(item, (_k, v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v))),
+    );
+  return { exportedAt: new Date().toISOString(), songs: clean(songs), artists: clean(artists), countries: clean(countries) };
+}

@@ -1,0 +1,10 @@
+{
+  "name": "JuowMusic",
+  "short_name": "Juowle",
+  "description": "Read song lyrics with context, explore artists and listen to music together in real time.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

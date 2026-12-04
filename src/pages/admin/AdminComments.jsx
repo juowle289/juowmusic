@@ -6,11 +6,14 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   where,
 } from 'firebase/firestore';
-import { Flag, Loader2, MessageSquareWarning, Trash2, X } from 'lucide-react';
+import { Flag, Loader2, MessageSquareWarning, Search, Trash2, X } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { db } from '@/firebase';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 
@@ -19,8 +22,84 @@ function toDate(ts) {
   return typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
 }
 
+/** Browse the latest comments (not only reported ones) so spam can be removed
+ * before anyone reports it. */
+function RecentComments() {
+  const [items, setItems] = useState(null);
+  const [q, setQ] = useState('');
+  const [busyId, setBusyId] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    getDocs(query(collection(db, 'comments'), orderBy('createdAt', 'desc'), limit(100)))
+      .then((snap) => setItems(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
+      .catch((err) => setError(err.message || 'Could not load comments.'));
+  }, []);
+
+  const visible = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    if (!query || !items) return items;
+    return items.filter((c) => `${c.text ?? ''} ${c.displayName ?? ''} ${c.songSlug ?? ''}`.toLowerCase().includes(query));
+  }, [items, q]);
+
+  async function remove(c) {
+    if (!window.confirm('Delete this comment for everyone?')) return;
+    setBusyId(c.id);
+    try {
+      await deleteDoc(doc(db, 'comments', c.id));
+      setItems((prev) => prev.filter((x) => x.id !== c.id));
+    } catch (err) {
+      setError(err.message || 'Could not delete this comment.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (error) return <p className="text-sm text-destructive">{error}</p>;
+  if (items === null) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  return (
+    <>
+      <div className="relative mb-4 max-w-sm">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search text, author or song" className="pl-8" />
+        <p className="mt-1 text-xs text-muted-foreground">Latest {items.length} comments.</p>
+      </div>
+      {visible.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No comments {q ? 'match that search' : 'yet'}.</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-lg border border-border bg-muted/20">
+          {visible.map((c) => (
+            <li key={c.id} className="flex items-start gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-sm text-foreground">{c.text}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {c.displayName || 'a user'} on{' '}
+                  <Link to={`/lyrics/${c.songSlug}`} className="underline-offset-2 hover:underline">
+                    {c.songSlug}
+                  </Link>{' '}
+                  · {toDate(c.createdAt)?.toLocaleString()}
+                  {c.parentId ? ' · reply' : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => remove(c)}
+                disabled={busyId === c.id}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border border-destructive/50 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-40"
+              >
+                {busyId === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 export default function AdminComments() {
   useDocumentTitle('Admin · Comments');
+  const [tab, setTab] = useState('reported');
   const [items, setItems] = useState(null); // [{commentId, reportCount, lastReportAt, comment}]
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
@@ -87,8 +166,32 @@ export default function AdminComments() {
     <div>
       <div className="mb-6 flex items-center gap-2.5">
         <MessageSquareWarning className="size-5 text-[#8a6d00] dark:text-juow-accent" />
-        <h1 className="font-[family-name:var(--font-anton)] text-2xl font-bold text-foreground">Reported comments</h1>
+        <h1 className="font-[family-name:var(--font-anton)] text-2xl font-bold text-foreground">Comments</h1>
       </div>
+
+      <div className="mb-5 flex gap-1 border-b border-border">
+        {[
+          ['reported', 'Reported'],
+          ['recent', 'All recent'],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={cn(
+              'border-b-2 px-3 py-2 text-sm font-medium transition-colors',
+              tab === id ? 'border-juow-accent text-[#8a6d00] dark:text-juow-accent' : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'recent' ? (
+        <RecentComments />
+      ) : (
+        <>
 
       {error && <p className="mb-4 text-sm text-destructive">{error}</p>}
 
@@ -133,6 +236,8 @@ export default function AdminComments() {
           ))}
         </ul>
       ) : null}
+        </>
+      )}
     </div>
   );
 }

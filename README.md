@@ -343,3 +343,40 @@ Thay đổi URL ảnh/nhạc:
 Nếu có câu hỏi hoặc tìm thấy lỗi, vui lòng tạo Issue hoặc liên hệ trực tiếp.
 
 **Happy listening! 🎶**
+
+---
+
+## 🛠️ Admin & vận hành
+
+### Checklist triển khai (làm theo thứ tự)
+
+1. **Vercel → Environment Variables:** `ADMIN_EMAILS`, `VITE_ADMIN_EMAILS` (cùng danh sách email admin), `BLOB_READ_WRITE_TOKEN` (tự có khi kết nối Blob Store), `FIREBASE_SERVICE_ACCOUNT_KEY` (chỉ để tab Users liệt kê đủ tài khoản), `FIREBASE_PROJECT_ID` (tuỳ chọn, mặc định `juowmusic`).
+2. **Firebase Console → Firestore → Rules:** dán nội dung `firestore.rules` và **Publish**. Thay email mẫu trong `isHardcodedAdmin()` bằng email admin thật.
+3. **Deploy lên Vercel**, mở `/admin` bằng tài khoản admin → thẻ **Public search index → Rebuild now** (một lần; sau đó index tự cập nhật sau mỗi lần lưu).
+4. Kiểm tra `/sitemap.xml` và `/robots.txt` (sinh động bởi `api/sitemap.js`, `api/robots.js`; không để file `public/robots.txt` tĩnh vì nó sẽ đè bản động).
+
+### Các màn hình /admin
+
+| Mục | Dùng để |
+| --- | --- |
+| Dashboard | Thống kê, bài xem nhiều, **Content health** (nội dung còn thiếu), **Backup** JSON, Rebuild index |
+| Songs / Artists | Tạo, sửa, nhân bản, chọn nhiều để đăng/ẩn/xoá; dữ liệu có sẵn trong `src/data` hiện viền vàng (chỉ đọc) |
+| Countries | Danh mục quốc gia + ảnh cờ (upload lên Vercel Blob); chọn quốc gia trong form Artist sẽ tự gán cờ |
+| Comments | Bình luận bị báo cáo và **All recent** để xoá spam |
+| Parties | Đóng / xoá phòng nghe chung đã kết thúc hoặc không hoạt động (kèm chat) |
+| Users | Danh sách tài khoản, cấp/thu hồi admin, vô hiệu hoá (cần `FIREBASE_SERVICE_ACCOUNT_KEY`; nếu không có thì đọc từ bản sao hồ sơ trong Firestore) |
+| Audit log | Mọi thao tác admin, lọc theo hành động / loại / từ khoá |
+
+### Mô hình dữ liệu Firestore
+
+- `songs/{slug}`, `artists/{slug}`: nội dung do admin quản lý (`status`: `published` / `draft`; draft chỉ admin đọc được).
+- `meta/publicIndex`: một doc nhẹ (không có lời) cho tìm kiếm, gợi ý, Popular Songs, New arrivals.
+- `countries/{slug}`: tên + URL cờ.
+- `users/{uid}` (+ `listeningEvents`, `activityLog`): hồ sơ, follow (`followedArtists`), like (`likedSongs`), lịch sử nghe.
+- `comments`, `reports/{commentId}_{uid}`, `parties` (+ `messages`), `admins/{uid}`, `adminAuditLog`.
+
+### Xử lý sự cố nhanh
+
+- **Bài mới thêm không hiện ở tìm kiếm:** vào Dashboard → *Rebuild now*; kiểm tra rules đã Publish.
+- **Tab Users trống:** API chưa deploy / thiếu `FIREBASE_SERVICE_ACCOUNT_KEY`; trang tự dùng bản sao trong Firestore (chỉ gồm người đã đăng nhập từ khi có tính năng này).
+- **Upload ảnh/nhạc lỗi 401/400:** kiểm tra `ADMIN_EMAILS`, `BLOB_READ_WRITE_TOKEN` và định dạng/dung lượng (ảnh ≤ 10 MB, nhạc ≤ 50 MB).

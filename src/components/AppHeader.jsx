@@ -22,11 +22,24 @@ import { useHeaderThemeStore } from "@/stores/useHeaderThemeStore";
  *   header shows the home-style menu; once it has scrolled away it shows `menuItems`.
  * @param {boolean} [homeMenu] - always show the home-style menu (pages with no sections).
  */
+/** True once the page has been scrolled more than `px` pixels. */
+function useScrolledPast(px) {
+  const [past, setPast] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setPast(window.scrollY > px);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [px]);
+  return past;
+}
+
 export default function AppHeader({ variant = "home", menuItems = [], heroId = null, homeMenu = false }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef(null);
   const scrolled = useEffHeader();
+  const pastAvatar = useScrolledPast(160);
   const sectionIds = menuItems.map((item) => item.id);
   const sectionActive = useScrollSpy(sectionIds);
   const { user, logout } = useAuth();
@@ -89,9 +102,13 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
     : "border-page-fg/10 bg-page";
   const ThemeIcon = theme === "dark" ? Sun : Moon;
   const themeLabel = theme === "dark" ? "Light mode" : "Dark mode";
+  // /artist: transparent over the hero at first; the avatar color fills the
+  // header only after scrolling down to about the avatar. (/lyrics keeps its
+  // color from the start - its hero is a flat color of its own.)
+  const themedFilled = themed && (!isArtist || pastAvatar);
   const headerStyle = themed
     ? {
-        backgroundColor: themed.bg,
+        backgroundColor: themedFilled ? themed.bg : "transparent",
         "--color-juow-soft": themed.isLight ? "#111111" : "#f5f5fc",
         "--color-juow-accent": themed.isLight ? "#000000" : "#feec93",
         "--juow-on-soft": themed.bg,

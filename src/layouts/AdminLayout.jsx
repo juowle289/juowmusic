@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Outlet } from 'react-router-dom';
 import {
   LayoutDashboard,
   Globe,
+  Radio,
   Music4,
   Users,
   UserCog,
@@ -26,6 +27,7 @@ const NAV = [
   { to: '/admin/artists', label: 'Artists', icon: Users },
   { to: '/admin/countries', label: 'Countries', icon: Globe },
   { to: '/admin/comments', label: 'Comments', icon: MessageSquareWarning },
+  { to: '/admin/parties', label: 'Parties', icon: Radio },
   { to: '/admin/users', label: 'Users', icon: UserCog },
   { to: '/admin/audit-log', label: 'Audit log', icon: History },
 ];

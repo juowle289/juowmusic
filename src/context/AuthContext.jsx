@@ -3,9 +3,12 @@ import {
   EmailAuthProvider,
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
+  deleteUser,
   getAdditionalUserInfo,
   onAuthStateChanged,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -15,7 +18,8 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import emailjs from '@emailjs/browser';
-import { auth } from '@/firebase';
+import { doc, deleteDoc } from 'firebase/firestore';
+import { auth, db } from '@/firebase';
 import { syncUserProfile } from '@/lib/userProfileSync';
 import { getFriendlyAuthError } from '@/utils/authErrors';
 import { EMAILJS_PUBLIC_KEY, EMAILJS_SERVICE_ID, EMAILJS_WELCOME_TEMPLATE_ID } from '@/config/emailjs';
@@ -31,8 +35,8 @@ const AuthContext = createContext(undefined);
  */
 function toUserSnapshot(firebaseUser) {
   if (!firebaseUser) return null;
-  const { uid, email, displayName, photoURL, emailVerified } = firebaseUser;
-  return { uid, email, displayName, photoURL, emailVerified };
+  const { uid, email, displayName, photoURL, emailVerified, providerData } = firebaseUser;
+  return { uid, email, displayName, photoURL, emailVerified, providers: (providerData ?? []).map((p) => p.providerId) };
 }
 
 export function AuthProvider({ children }) {
@@ -65,6 +69,9 @@ export function AuthProvider({ children }) {
       refreshUser();
       setUser(toUserSnapshot(auth.currentUser));
       sendWelcomeEmail(username || email, email);
+      // Best-effort: ask them to confirm the address (Profile shows a reminder
+      // + resend button until they do).
+      sendEmailVerification(credential.user).catch(() => {});
       return credential.user;
     } catch (error) {
       throw new Error(getFriendlyAuthError(error));
@@ -176,6 +183,39 @@ export function AuthProvider({ children }) {
     }
   }
 
+  /** Re-sends the "confirm your email" message. */
+  async function sendVerification() {
+    if (!auth.currentUser) throw new Error('No active session found. Please log in again.');
+    try {
+      await sendEmailVerification(auth.currentUser);
+    } catch (error) {
+      throw new Error(getFriendlyAuthError(error));
+    }
+  }
+
+  /**
+   * Permanently deletes the signed-in account: re-authenticates first (the
+   * password for email accounts, a Google popup for Google accounts), removes
+   * the profile mirror / follows / likes stored on users/{uid}, then the
+   * Firebase Auth user itself. Comments already posted are left in place.
+   */
+  async function deleteAccount(password) {
+    const current = auth.currentUser;
+    if (!current) throw new Error('No active session found. Please log in again.');
+    try {
+      if (current.providerData.some((p) => p.providerId === 'password')) {
+        await reauthenticate(password);
+      } else {
+        await reauthenticateWithPopup(current, new GoogleAuthProvider());
+      }
+      await deleteDoc(doc(db, 'users', current.uid)).catch(() => {});
+      await deleteUser(current);
+      setUser(null);
+    } catch (error) {
+      throw new Error(error?.message?.startsWith('Firebase') ? getFriendlyAuthError(error) : error.message || getFriendlyAuthError(error));
+    }
+  }
+
   const value = {
     user,
     initializing,
@@ -186,6 +226,8 @@ export function AuthProvider({ children }) {
     resetPassword,
     reauthenticate,
     updateUserProfile,
+    sendVerification,
+    deleteAccount,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -10,6 +10,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
 } from 'firebase/firestore';
@@ -38,7 +39,7 @@ function CommentAvatar({ small }) {
   );
 }
 function cnAvatar(small) {
-  return `grid ${small ? 'size-7' : 'size-9'} shrink-0 place-items-center rounded-full bg-juow-soft text-black`;
+  return `grid ${small ? 'size-7' : 'size-9'} shrink-0 place-items-center rounded-full bg-juow-soft text-detail-fg`;
 }
 
 function formatRelativeTime(date) {
@@ -88,9 +89,9 @@ function CommentRow({
         <CommentAvatar small={isReply} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate font-medium text-black">{comment.displayName || 'Juowle user'}</span>
-            {createdAt && <span className="shrink-0 text-xs text-black/40">{formatRelativeTime(createdAt)}</span>}
-            {comment.editedAt && <span className="shrink-0 text-xs text-black/30">(edited)</span>}
+            <span className="truncate font-medium text-detail-fg">{comment.displayName || 'Juowle user'}</span>
+            {createdAt && <span className="shrink-0 text-xs text-detail-fg/40">{formatRelativeTime(createdAt)}</span>}
+            {comment.editedAt && <span className="shrink-0 text-xs text-detail-fg/30">(edited)</span>}
           </div>
 
           {isEditing ? (
@@ -100,22 +101,22 @@ function CommentRow({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 rows={2}
-                className="min-h-16 rounded-[2px] border-black/15 bg-white text-black"
+                className="min-h-16 rounded-[2px] border-detail-fg/15 bg-detail-card text-detail-fg"
               />
               <div className="flex gap-2">
-                <Button type="button" size="sm" onClick={() => onSaveEdit(draft)} disabled={!draft.trim()} className="gap-1 rounded-[2px] bg-black text-white hover:bg-juow-accent hover:text-black">
+                <Button type="button" size="sm" onClick={() => onSaveEdit(draft)} disabled={!draft.trim()} className="gap-1 rounded-[2px] bg-black text-white hover:bg-juow-accent hover:text-detail-fg">
                   <Check className="size-3.5" /> {t('comments.menu.save')}
                 </Button>
-                <Button type="button" size="sm" variant="outline" onClick={onCancelEdit} className="gap-1 rounded-[2px] border-black/15">
+                <Button type="button" size="sm" variant="outline" onClick={onCancelEdit} className="gap-1 rounded-[2px] border-detail-fg/15">
                   <X className="size-3.5" /> {t('comments.menu.cancel')}
                 </Button>
               </div>
             </div>
           ) : (
             <>
-              <p className="mt-1 whitespace-pre-wrap break-words text-black/85">{comment.text}</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-detail-fg/85">{comment.text}</p>
               {!isReply && (
-                <button type="button" onClick={onStartReply} className="mt-1.5 text-xs font-medium text-black/45 hover:text-black">
+                <button type="button" onClick={onStartReply} className="mt-1.5 text-xs font-medium text-detail-fg/45 hover:text-detail-fg">
                   {t('comments.reply')}
                 </button>
               )}
@@ -127,7 +128,7 @@ function CommentRow({
           (isOwn ? (
             <DropdownMenu>
               <DropdownMenuTrigger
-                className="shrink-0 rounded-[2px] p-1.5 text-black/40 outline-none hover:bg-black/5 hover:text-black"
+                className="shrink-0 rounded-[2px] p-1.5 text-detail-fg/40 outline-none hover:bg-detail-fg/5 hover:text-detail-fg"
                 aria-label="Comment options"
               >
                 <MoreVertical className="size-4" />
@@ -145,7 +146,7 @@ function CommentRow({
             <button
               type="button"
               onClick={onRequestReport}
-              className="shrink-0 rounded-[2px] p-1.5 text-black/40 hover:bg-black/5 hover:text-black"
+              className="shrink-0 rounded-[2px] p-1.5 text-detail-fg/40 hover:bg-detail-fg/5 hover:text-detail-fg"
               aria-label={t('comments.menu.report')}
             >
               <Flag className="size-4" />
@@ -161,7 +162,7 @@ function CommentRow({
             onChange={(e) => setReplyDraft(e.target.value)}
             placeholder={t('comments.replyPlaceholder')}
             rows={2}
-            className="min-h-14 flex-1 rounded-[2px] border-black/15 bg-white text-sm text-black placeholder:text-black/40"
+            className="min-h-14 flex-1 rounded-[2px] border-detail-fg/15 bg-detail-card text-sm text-detail-fg placeholder:text-detail-fg/40"
           />
           <div className="flex flex-col gap-1.5 self-end">
             <Button
@@ -173,7 +174,7 @@ function CommentRow({
             >
               {t('comments.replySubmit')}
             </Button>
-            <Button type="button" size="sm" variant="outline" onClick={onCancelReply} className="rounded-[2px] border-black/15">
+            <Button type="button" size="sm" variant="outline" onClick={onCancelReply} className="rounded-[2px] border-detail-fg/15">
               {t('comments.replyCancel')}
             </Button>
           </div>
@@ -323,7 +324,8 @@ export default function Comments({ slug, accentColor }) {
       }
     } else if (type === 'report') {
       try {
-        await addDoc(collection(db, 'reports'), {
+        // One report per person per comment (the id is what rules enforce).
+        await setDoc(doc(db, 'reports', `${comment.id}_${user.uid}`), {
           commentId: comment.id,
           songSlug: slug,
           reporterUid: user.uid,
@@ -332,7 +334,9 @@ export default function Comments({ slug, accentColor }) {
         logActivity(user.uid, { type: 'report', detail: { commentId: comment.id, songSlug: slug } });
         setToast(t('comments.toast.reported'));
       } catch (error) {
-        console.error('[juowmusic] Failed to report comment:', error);
+        // Reporting the same comment twice is refused by the rules - that's fine.
+        if (error?.code === 'permission-denied') setToast(t('comments.toast.reported'));
+        else console.error('[juowmusic] Failed to report comment:', error);
       }
     }
 
@@ -362,15 +366,15 @@ export default function Comments({ slug, accentColor }) {
       className="comments scroll-mt-24 border-b-[0.3em] px-4 py-12 sm:px-8 md:w-3/5 md:px-0"
       style={accentColor ? { borderBottomColor: accentColor } : undefined}
     >
-      <h2 className="section-heading mb-8 text-black">{t('comments.heading')}</h2>
+      <h2 className="section-heading mb-8 text-detail-fg">{t('comments.heading')}</h2>
 
       <div className="mx-auto max-w-3xl space-y-6">
         {comments.length === 0 ? (
-          <p className="text-center text-sm text-black/50">{t('comments.empty')}</p>
+          <p className="text-center text-sm text-detail-fg/50">{t('comments.empty')}</p>
         ) : (
           <div className="relative">
-            <div ref={scrollRef} className="max-h-[480px] overflow-y-auto rounded-[2px] border border-black/10">
-              <div className="divide-y divide-black/10">
+            <div ref={scrollRef} className="max-h-[480px] overflow-y-auto rounded-[2px] border border-detail-fg/10">
+              <div className="divide-y divide-detail-fg/10">
                 {visibleTopLevel.map((comment) => (
                   <div key={comment.id}>
                     <CommentRow
@@ -390,7 +394,7 @@ export default function Comments({ slug, accentColor }) {
                     />
 
                     {(repliesByParent[comment.id]?.length ?? 0) > 0 && (
-                      <div className="ml-11 divide-y divide-black/10 border-l border-black/10 pl-3">
+                      <div className="ml-11 divide-y divide-detail-fg/10 border-l border-detail-fg/10 pl-3">
                         {repliesByParent[comment.id].map((reply) => (
                           <CommentRow
                             key={reply.id}
@@ -418,7 +422,7 @@ export default function Comments({ slug, accentColor }) {
                 <button
                   type="button"
                   onClick={() => setVisibleCount((v) => v + PAGE_SIZE)}
-                  className="pointer-events-auto rounded-[2px] border border-black/15 bg-white px-4 py-1.5 text-sm font-medium text-black shadow-sm hover:border-black/30"
+                  className="pointer-events-auto rounded-[2px] border border-detail-fg/15 bg-detail-card px-4 py-1.5 text-sm font-medium text-detail-fg shadow-sm hover:border-black/30"
                 >
                   {t('comments.loadMore')}
                 </button>
@@ -434,7 +438,7 @@ export default function Comments({ slug, accentColor }) {
               onChange={(e) => setText(e.target.value)}
               placeholder={t('comments.placeholder')}
               rows={3}
-              className="min-h-24 flex-1 rounded-[2px] border-black/15 bg-white text-black placeholder:text-black/40"
+              className="min-h-24 flex-1 rounded-[2px] border-detail-fg/15 bg-detail-card text-detail-fg placeholder:text-detail-fg/40"
             />
             <Button
               type="submit"
@@ -447,8 +451,8 @@ export default function Comments({ slug, accentColor }) {
             </Button>
           </form>
         ) : (
-          <p className="text-center text-sm text-black/60">
-            <Link to="/login" className="font-medium text-black underline underline-offset-4">
+          <p className="text-center text-sm text-detail-fg/60">
+            <Link to="/login" className="font-medium text-detail-fg underline underline-offset-4">
               {t('comments.loginLink')}
             </Link>{' '}
             {t('comments.loginPrompt')}

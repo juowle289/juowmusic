@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import LikeButton from "@/components/LikeButton";
+import usePageMeta, { toSnippet } from "@/hooks/usePageMeta";
 import { ArrowDown, Share2 } from "lucide-react";
 import SiteFooter from "@/components/SiteFooter";
 import Loader from "@/components/Loader";
@@ -82,6 +83,11 @@ export default function LyricPage() {
   }, [slug, staticSong, allowDraft]);
 
   const song = staticSong || firestoreSong || undefined;
+  usePageMeta({
+    title: song ? `${song.artistName} - ${song.songTitle} Lyrics` : undefined,
+    description: song ? toSnippet(song.tinyAboutHtml || song.aboutHtml) || `Lyrics and meaning of ${song.songTitle} by ${song.artistName}.` : undefined,
+    image: song?.coverSrc,
+  });
   const stillCheckingFirestore = !staticSong && firestoreSong === undefined;
   useDocumentTitle(song?.docTitle);
   useInlineStyle(song?.customStyle);
@@ -216,6 +222,9 @@ export default function LyricPage() {
     window.getSelection()?.removeAllRanges();
   };
 
+  // Bottom color of the hero's gradient (its lighter stop) - the fade below starts from it.
+  const heroBottomColor = /#([0-9a-f]{6}) 100%/i.exec(palette.gradient)?.[0]?.split(' ')[0] ?? '#474747';
+
   if (!song) {
     if (stillCheckingFirestore) {
       return <Loader />;
@@ -230,7 +239,7 @@ export default function LyricPage() {
   }
 
   return (
-    <div className="lyric-page bg-white">
+    <div className="lyric-page bg-detail">
       <Loader />
       {song.isDraft && (
         <div className="fixed inset-x-0 bottom-0 z-[200] bg-black px-4 py-2 text-center text-xs text-juow-accent">
@@ -367,32 +376,39 @@ export default function LyricPage() {
       </nav>
 
       {/* Lyrics + About + Q&A + Comments: white background, black text (matches original main{background:#fff}) */}
-      <main className="bg-white px-[5%] pb-32 sm:px-[10%]">
+      <main className="bg-detail px-[5%] pb-32 sm:px-[10%]">
+        {/* Gradient fade from the hero's bottom color into the page surface, so
+            the hero and the body never meet on a hard horizontal edge. */}
+        <div
+          aria-hidden
+          className="pointer-events-none -mx-[5%] -mt-px h-16 sm:-mx-[10%] sm:h-24"
+          style={{ background: `linear-gradient(to bottom, ${heroBottomColor}, var(--detail-bg))` }}
+        />
         <section
           id="lyrics"
-          className="scroll-mt-24 flex flex-wrap justify-between gap-10 bg-white py-8"
+          className="scroll-mt-24 flex flex-wrap justify-between gap-10 bg-detail py-8"
         >
           <div
             ref={lyricRef}
             onClick={handleLyricClick}
             className={cn(
-              "lyric min-w-0 flex-1 text-black",
+              "lyric min-w-0 flex-1 text-detail-fg",
               hasLineTimestamps &&
-                "[&_p:not(:has(q))]:cursor-pointer [&_p:not(:has(q))]:rounded-[2px] [&_p:not(:has(q))]:transition-colors [&_p:not(:has(q))]:hover:bg-black/5",
+                "[&_p:not(:has(q))]:cursor-pointer [&_p:not(:has(q))]:rounded-[2px] [&_p:not(:has(q))]:transition-colors [&_p:not(:has(q))]:hover:bg-detail-fg/5",
             )}
           >
             <div dangerouslySetInnerHTML={{ __html: song.lyricHtml }} />
           </div>
 
           <aside className="sticky top-0 h-fit w-full shrink-0 pt-[4%] md:w-80">
-            <div className="mb-0 rounded-t-[2px] bg-black py-2 text-center text-lg text-[#f5f5fc]">
+            <div className="mb-0 rounded-t-[2px] bg-detail-fg py-2 text-center text-lg text-detail">
               You may also like
             </div>
             {song.recommended.map((rec) => (
               <Link
                 to={rec.link}
                 key={rec.link || rec.title}
-                className="flex items-center gap-4 border-x border-b border-dashed border-black p-4 transition-colors hover:bg-gray-100"
+                className="flex items-center gap-4 border-x border-b border-dashed border-detail-fg p-4 transition-colors hover:bg-detail-fg/10"
               >
                 <img
                   src={rec.img}
@@ -401,10 +417,10 @@ export default function LyricPage() {
                   onError={handleImageError}
                 />
                 <div className="min-w-0">
-                  <h3 className="truncate text-lg font-medium text-black">
+                  <h3 className="truncate text-lg font-medium text-detail-fg">
                     {rec.title}
                   </h3>
-                  <p className="truncate text-black/50">{rec.artist}</p>
+                  <p className="truncate text-detail-fg/50">{rec.artist}</p>
                 </div>
               </Link>
             ))}
@@ -420,9 +436,9 @@ export default function LyricPage() {
           className="about scroll-mt-24 mb-12 border-b-[0.3em] px-4 py-12 sm:px-8 md:w-3/5 md:px-0"
           style={sectionBorderAccent ? { borderBottomColor: sectionBorderAccent } : undefined}
         >
-          <h1 className="section-heading mb-8 text-black">About</h1>
+          <h1 className="section-heading mb-8 text-detail-fg">About</h1>
           <div
-            className="mx-auto max-w-3xl text-[1.05em] text-black [&_p]:mb-2 [&_p]:indent-4 [&_p]:leading-relaxed md:text-[1.2em]"
+            className="mx-auto max-w-3xl text-[1.05em] text-detail-fg [&_p]:mb-2 [&_p]:indent-4 [&_p]:leading-relaxed md:text-[1.2em]"
             dangerouslySetInnerHTML={{ __html: song.aboutHtml }}
           />
         </section>

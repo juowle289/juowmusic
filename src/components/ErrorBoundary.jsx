@@ -9,6 +9,12 @@ export default class ErrorBoundary extends Component {
     return { hasError: true };
   }
 
+  // Navigating to another page clears a previous error (the boundary used to
+  // stay stuck on "Something went wrong" until a full reload).
+  componentDidUpdate(prev) {
+    if (this.state.hasError && prev.resetKey !== this.props.resetKey) this.setState({ hasError: false });
+  }
+
   componentDidCatch(error, info) {
     console.error('[juowmusic] Unhandled render error:', error, info?.componentStack);
   }

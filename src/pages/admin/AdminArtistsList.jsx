@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ExternalLink, Eye, EyeOff, Lock, Pencil, Plus, RefreshCw, Search, Trash2, Users } from 'lucide-react';
+import { Copy as CopyIcon } from 'lucide-react';
 import { ARTISTS_BY_SLUG } from '@/data/artists';
 import { artistsAdmin, songsAdmin, songsForArtist } from '@/lib/adminData';
 import { Input } from '@/components/ui/input';
 import Pagination from '@/components/admin/Pagination';
+import BulkBar from '@/components/admin/BulkBar';
 import StatusBadge from '@/components/admin/StatusBadge';
 import { cn } from '@/lib/utils';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
@@ -35,6 +37,9 @@ export default function AdminArtistsList() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(1);
+  const navigate = useNavigate();
+  const [selected, setSelected] = useState([]); // ids ticked for a bulk action
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -79,6 +84,7 @@ export default function AdminArtistsList() {
     });
   }, [artists, q, filter]);
 
+  useEffect(() => setSelected([]), [q, filter]);
   useEffect(() => setPage(1), [q, filter, artists]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -100,6 +106,45 @@ export default function AdminArtistsList() {
     } catch (err) {
       setError(err.message || 'Could not delete this artist.');
     } finally {
+      setBusyId(null);
+    }
+  }
+
+  const selectable = pageItems.filter((i) => !i.builtin).map((i) => i.id);
+  const allSelected = selectable.length > 0 && selectable.every((id) => selected.includes(id));
+  const toggleOne = (id) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleAll = () => setSelected(allSelected ? selected.filter((id) => !selectable.includes(id)) : [...new Set([...selected, ...selectable])]);
+
+  async function runBulk(action) {
+    if (selected.length === 0) return;
+    if (action === 'delete' && !window.confirm(`Delete ${selected.length} artists? This can't be undone.`)) return;
+    setError('');
+    setBulkBusy(true);
+    try {
+      if (action === 'delete') {
+        await artistsAdmin.bulkRemove(selected);
+        setArtists((prev) => prev.filter((x) => !selected.includes(x.id)));
+      } else {
+        const status = action === 'publish' ? 'published' : 'draft';
+        await artistsAdmin.bulkSetStatus(selected, status);
+        setArtists((prev) => prev.map((x) => (selected.includes(x.id) ? { ...x, status } : x)));
+      }
+      setSelected([]);
+    } catch (err) {
+      setError(err.message || 'Bulk action failed.');
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function handleDuplicate(id) {
+    setError('');
+    setBusyId(id);
+    try {
+      const newId = await artistsAdmin.duplicate(id);
+      navigate(`/admin/artists/${newId}`);
+    } catch (err) {
+      setError(err.message || 'Could not duplicate this artist.');
       setBusyId(null);
     }
   }
@@ -183,12 +228,32 @@ export default function AdminArtistsList() {
         </p>
       ) : (
         <>
+          <BulkBar
+            selectableCount={selectable.length}
+            selectedCount={selected.length}
+            allSelected={allSelected}
+            onToggleAll={toggleAll}
+            onClear={() => setSelected([])}
+            onPublish={() => runBulk('publish')}
+            onDraft={() => runBulk('draft')}
+            onDelete={() => runBulk('delete')}
+            busy={bulkBusy}
+          />
           <ul className="divide-y divide-border rounded-lg border border-border bg-muted/20">
             {pageItems.map((a) => (
               <li
                 key={`${a.builtin ? 'b' : 'f'}:${a.id}`}
                 className={cn('flex items-center gap-3 px-4 py-3', a.builtin && 'ring-1 ring-inset ring-juow-accent')}
               >
+                {!a.builtin && (
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(a.id)}
+                    onChange={() => toggleOne(a.id)}
+                    aria-label={`Select ${a.displayName || a.id}`}
+                    className="size-4 shrink-0 accent-[#feec93]"
+                  />
+                )}
                 {a.avatarImg ? (
                   <img src={a.avatarImg} alt="" className="size-10 shrink-0 rounded-full object-cover" />
                 ) : (
@@ -246,6 +311,16 @@ export default function AdminArtistsList() {
                   title={a.status === 'draft' ? 'Publish' : 'Move back to draft'}
                 >
                   {a.status === 'draft' ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDuplicate(a.id)}
+                  disabled={busyId === a.id}
+                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-[#8a6d00] disabled:opacity-40 dark:hover:text-juow-accent"
+                  aria-label="Duplicate"
+                  title="Duplicate as a draft"
+                >
+                  <CopyIcon className="size-4" />
                 </button>
                 <Link
                   to={`/admin/artists/${a.id}`}

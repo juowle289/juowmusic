@@ -76,6 +76,18 @@ export const usePlayerStore = create((set, get) => ({
     });
   },
 
+  /** Appends tracks that aren't in the queue yet (keeps the order the person
+   * built and whatever is playing). Used to add admin-created songs to the
+   * queue once the public index has loaded. */
+  mergeIntoPlaylist: (tracks) => {
+    const { playlist, currentSong } = get();
+    const have = new Set(playlist.map((t) => t.slug));
+    const extra = tracks.filter((t) => !have.has(t.slug));
+    if (extra.length === 0) return;
+    const next = [...playlist, ...extra];
+    set({ playlist: next, playlistIndex: currentSong ? next.findIndex((t) => t.slug === currentSong.slug) : -1 });
+  },
+
   setPlaylist: (tracks, startSlug) => {
     const playlistIndex = tracks.findIndex((track) => track.slug === startSlug);
     set({

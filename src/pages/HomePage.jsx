@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Play, X } from 'lucide-react';
 import SiteFooter from '@/components/SiteFooter';
 import NewArrivals from '@/components/NewArrivals';
+import HomeInsights from '@/components/HomeInsights';
 import Loader from '@/components/Loader';
 import SweepButton from '@/components/SweepButton';
 import PlaylistCarousel from '@/components/PlaylistCarousel';
@@ -435,7 +436,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        <article className="theme-fixed relative -mt-16 bg-gradient-to-t from-black to-black/30 px-6 py-8 text-center text-base leading-relaxed text-juow-soft md:-mt-24 md:px-24 md:text-xl">
+        <article className="relative -mt-24 bg-gradient-to-t from-page from-55% via-page/75 to-transparent px-6 pb-8 pt-24 text-center text-base leading-relaxed text-juow-soft md:-mt-32 md:px-24 md:pt-28 md:text-xl">
           <AnimatePresence mode="wait" initial={false}>
             <motion.p
               key={banner.id}
@@ -655,6 +656,8 @@ export default function HomePage() {
           ))}
         </section>
         </div>
+
+        <HomeInsights />
 
         <NewArrivals />
 

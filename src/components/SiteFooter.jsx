@@ -54,7 +54,11 @@ const SOCIALS = [
   { label: "SoundCloud", href: "https://on.soundcloud.com/pCRdP4WEYNZZuDqQd9", Icon: SoundCloudIcon },
 ];
 
-const LEGAL_LINKS = ["Terms & conditions", "Privacy Policy", "Cookie Policy"];
+const LEGAL_LINKS = [
+  { label: "Terms & conditions", to: "/terms" },
+  { label: "Privacy Policy", to: "/privacy" },
+  { label: "Cookie Policy", to: "/cookies" },
+];
 
 /**
  * @param {boolean} [dark] - solid black background (the default site look).
@@ -121,9 +125,9 @@ export default function SiteFooter({ dark = false, accent, className }) {
             <div>
               <p className="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-page-fg/35">Legal</p>
               <ul className="flex flex-col gap-2 text-sm">
-                {LEGAL_LINKS.map((label) => (
-                  <li key={label} className="footer-link w-fit cursor-pointer transition-colors">
-                    {label}
+                {LEGAL_LINKS.map(({ label, to }) => (
+                  <li key={label} className="footer-link w-fit transition-colors">
+                    <Link to={to}>{label}</Link>
                   </li>
                 ))}
               </ul>

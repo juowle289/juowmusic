@@ -375,13 +375,13 @@ export default function LoginPage() {
 
           <p className="text-center text-xs text-black/40">
             By continuing, you agree to our{" "}
-            <a href="#" className="underline hover:text-black/70">
+            <Link to="/terms" className="underline hover:text-black/70">
               Terms of Service
-            </a>{" "}
+            </Link>{" "}
             and{" "}
-            <a href="#" className="underline hover:text-black/70">
+            <Link to="/privacy" className="underline hover:text-black/70">
               Privacy Policy
-            </a>
+            </Link>
             .
           </p>
         </form>

@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import AppLayout from '@/layouts/AppLayout';
 import AuthLayout from '@/layouts/AuthLayout';
 import HomePage from '@/pages/HomePage';
@@ -7,6 +7,8 @@ import LoginPage from '@/pages/LoginPage';
 import SignupPage from '@/pages/SignupPage';
 import LyricPage from '@/pages/LyricPage';
 import NotFoundPage from '@/pages/NotFoundPage';
+import LegalPage from '@/pages/LegalPage';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import MusicLoader from '@/components/MusicLoader';
 
 // Code-split the heaviest pages: ArtistPage (large per-artist JSON payloads)
@@ -28,6 +30,8 @@ const AdminSongsList = lazy(() => import('@/pages/admin/AdminSongsList'));
 const AdminSongForm = lazy(() => import('@/pages/admin/AdminSongForm'));
 const AdminArtistsList = lazy(() => import('@/pages/admin/AdminArtistsList'));
 const AdminArtistForm = lazy(() => import('@/pages/admin/AdminArtistForm'));
+const AdminParties = lazy(() => import('@/pages/admin/AdminParties'));
+const AdminNotFound = lazy(() => import('@/pages/admin/AdminNotFound'));
 const AdminCountries = lazy(() => import('@/pages/admin/AdminCountries'));
 const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers'));
 const AdminComments = lazy(() => import('@/pages/admin/AdminComments'));
@@ -41,9 +45,17 @@ function LazyFallback() {
   );
 }
 
+/** Re-arms the error boundary on every navigation, so one broken page can't
+ * leave "Something went wrong" stuck on all the others. */
+function RoutedBoundary({ children }) {
+  const { pathname } = useLocation();
+  return <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
+      <RoutedBoundary>
       <Routes>
         <Route element={<AppLayout />}>
           <Route path="/" element={<HomePage />} />
@@ -80,6 +92,9 @@ export default function App() {
               </Suspense>
             }
           />
+          <Route path="terms" element={<LegalPage kind="terms" />} />
+          <Route path="privacy" element={<LegalPage kind="privacy" />} />
+          <Route path="cookies" element={<LegalPage kind="cookies" />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
@@ -111,11 +126,14 @@ export default function App() {
           <Route path="artists" element={<AdminArtistsList />} />
           <Route path="artists/:id" element={<AdminArtistForm />} />
           <Route path="countries" element={<AdminCountries />} />
+          <Route path="parties" element={<AdminParties />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="comments" element={<AdminComments />} />
           <Route path="audit-log" element={<AdminAuditLog />} />
+          <Route path="*" element={<AdminNotFound />} />
         </Route>
       </Routes>
+      </RoutedBoundary>
     </BrowserRouter>
   );
 }

@@ -29,6 +29,10 @@
      and re-resolve inside .themed / .theme-fixed. */
   --color-page: var(--page);
   --color-page-fg: var(--page-fg);
+  /* Surface/foreground/card for the /lyrics and /artist bodies (see below). */
+  --color-detail: var(--detail-bg);
+  --color-detail-fg: var(--detail-fg);
+  --color-detail-card: var(--detail-card);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -152,6 +156,21 @@
 :root {
   --page: #000000;
   --page-fg: #ffffff;
+  /* /lyrics and /artist bodies: white page / black text in light mode ... */
+  --detail-bg: #ffffff;
+  --detail-fg: #000000;
+  --detail-card: #ffffff;
+}
+/* ... and a dark body with light text in dark mode. Their header and footer
+   keep the song's / artist's own colors in both modes. */
+html.dark {
+  --detail-bg: #000000;
+  --detail-fg: #ffffff;
+  --detail-card: #14161a;
+}
+html.dark .artist-page {
+  --detail-bg: #20242b;
+  --detail-card: #282d35;
 }
 html:not(.dark) .themed {
   --page: #ffffff;
@@ -243,13 +262,13 @@ html:not(.dark) body:has(.themed) {
 
   .lyric span,
   .lyric i {
-    @apply text-black;
+    color: var(--detail-fg);
     font-size: 0.8em;
     margin-bottom: 3em;
   }
 
   .lyric p {
-    @apply text-black;
+    color: var(--detail-fg);
     line-height: 1.6em;
   }
 
@@ -514,5 +533,17 @@ html:not(.dark) body:has(.themed) {
   .party-bubble:hover,
   .party-bubble:focus-visible {
     animation-play-state: paused;
+  }
+}
+
+/* Respect "reduce motion" in the OS: no long animations/transitions, no smooth scroll. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

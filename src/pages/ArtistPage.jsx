@@ -7,6 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Disc3,
+  LayoutGrid,
+  List,
   MessageCircleQuestionMark,
   Music4,
   TrendingUp,
@@ -26,6 +28,8 @@ import { ARTISTS_BY_SLUG } from '@/data/artists';
 import { ALL_ARTISTS } from '@/data/recommendedArtists';
 import { handleImageError } from '@/lib/imageFallback';
 import BioIcon from '@/components/BioIcon';
+import usePageMeta from '@/hooks/usePageMeta';
+import { useTheme } from '@/components/ThemeProvider';
 import { adaptFirestoreArtist, fetchFirestoreArtist, usePublicArtistsStore } from '@/lib/publicArtistsCache';
 
 /** Palette lifted 1:1 from the original css/artist.css custom properties. */
@@ -80,8 +84,8 @@ function resolveLink(link) {
 function SectionHeading({ id, icon: Icon, children, className = 'pb-3' }) {
   return (
     <div className={cn('flex items-center gap-2.5', className)}>
-      <Icon aria-hidden className="size-5 shrink-0 text-black sm:size-6" />
-      <h2 id={id} className="scroll-mt-24 truncate font-sans text-lg font-semibold text-black sm:text-2xl">
+      <Icon aria-hidden className="size-5 shrink-0 text-detail-fg sm:size-6" />
+      <h2 id={id} className="scroll-mt-24 truncate font-sans text-lg font-semibold text-detail-fg sm:text-2xl">
         {children}
       </h2>
     </div>
@@ -159,7 +163,7 @@ function CarouselEdge({ side, show, onClick }) {
     <div
       aria-hidden={!show}
       className={cn(
-        'pointer-events-none absolute inset-y-0 z-20 flex w-[4.75rem] items-center from-[#f5f5fc] via-[#f5f5fc]/70 to-transparent transition-opacity duration-200 sm:w-[7.75rem]',
+        'pointer-events-none absolute inset-y-0 z-20 flex w-[4.75rem] items-center from-detail via-detail/70 to-transparent transition-opacity duration-200 sm:w-[7.75rem]',
         isLeft ? '-left-3 justify-start bg-gradient-to-r pl-5' : '-right-3 justify-end bg-gradient-to-l pr-5',
         show ? 'opacity-100' : 'opacity-0',
       )}
@@ -170,7 +174,7 @@ function CarouselEdge({ side, show, onClick }) {
         tabIndex={show ? 0 : -1}
         aria-label={isLeft ? 'Scroll left' : 'Scroll right'}
         className={cn(
-          'hidden size-14 place-items-center text-black/40 transition-colors duration-200 hover:text-black/70 sm:grid',
+          'hidden size-14 place-items-center text-detail-fg/40 transition-colors duration-200 hover:text-detail-fg/70 sm:grid',
           show ? 'pointer-events-auto' : 'pointer-events-none',
         )}
       >
@@ -232,7 +236,7 @@ function Carousel({ className, children }) {
 function BioRow({ icon, iconKey, label, value }) {
   return (
     <div className="flex items-start justify-between gap-3 border-b border-black/5 p-2 text-sm last:border-b-0 sm:text-base">
-      <span className="flex shrink-0 items-center gap-1 text-black/80">
+      <span className="flex shrink-0 items-center gap-1 text-detail-fg/80">
         {iconKey ? <BioIcon name={iconKey} className="size-4" /> : <i className={icon} />} {label}
       </span>
       <span className="text-right font-medium break-words">{value}</span>
@@ -272,7 +276,7 @@ function LinkIcon({ href, icon, color }) {
       title={label}
       className="grid size-8 place-items-center text-center text-lg transition-transform duration-200 hover:scale-110"
     >
-      <i aria-hidden className={icon} style={{ color: color || '#000' }} />
+      <i aria-hidden className={icon} style={{ color: color || 'currentColor' }} />
     </a>
   );
 }
@@ -334,6 +338,96 @@ function useCountUpInView(target, duration = 1200) {
 }
 
 /** Fanbase shows these six platforms, in this order (SoundCloud is left out). */
+const MULT = { '': 1, K: 1e3, M: 1e6, B: 1e9 };
+const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** Count-up KPI figure. */
+function KpiFigure({ value, format }) {
+  const [ref, animated] = useCountUpInView(value);
+  return (
+    <span ref={ref} className="font-[family-name:var(--font-anton)] text-3xl tabular-nums text-detail-fg md:text-4xl">
+      {format(animated)}
+    </span>
+  );
+}
+
+/**
+ * "Snapshot" strip (analytics-dashboard style): combined audience, top
+ * platform, platform count, songs on the site, plus a share-of-audience bar.
+ * Derived only from the fanbase figures already on this page - the numbers mix
+ * different metrics (followers, listeners...) so it is labelled "as listed".
+ */
+function ArtistSnapshot({ fanbase, songsCount }) {
+  const items = (fanbase ?? [])
+    .map((f) => {
+      const p = parseStat(f.number);
+      return p ? { ...f, amount: p.value * (MULT[p.suffix] ?? 1) } : null;
+    })
+    .filter(Boolean);
+  if (items.length === 0) return null;
+
+  const total = items.reduce((sum, f) => sum + f.amount, 0);
+  const top = items.reduce((a, b) => (b.amount > a.amount ? b : a));
+  const topIcon = top.icon.replace(/\bme-\d\b/g, '').trim();
+
+  const tile = 'rounded-[4px] border border-detail-fg/15 bg-detail-card p-4 ' + CARD_SHADOW;
+  const label = 'text-[0.65rem] font-semibold uppercase tracking-wider text-detail-fg/60';
+
+  return (
+    <section className={cn(CONTAINER, 'pt-24 sm:pt-20')} aria-label="Artist snapshot">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+        <div className={tile}>
+          <p className={label}>Combined audience</p>
+          <p className="mt-2">
+            <KpiFigure value={total} format={(v) => compactNumber.format(v)} />
+          </p>
+          <p className="mt-1 text-xs text-detail-fg/55">sum of the figures below</p>
+        </div>
+        <div className={tile}>
+          <p className={label}>Biggest platform</p>
+          <p className="mt-2 flex items-center gap-2 text-2xl font-semibold text-detail-fg md:text-3xl">
+            <i className={topIcon} style={{ color: top.iconColor }} aria-hidden />
+            {top.platform}
+          </p>
+          <p className="mt-1 text-xs text-detail-fg/55">
+            {top.number} {top.label}
+          </p>
+        </div>
+        <div className={tile}>
+          <p className={label}>Platforms tracked</p>
+          <p className="mt-2">
+            <KpiFigure value={items.length} format={(v) => String(Math.round(v))} />
+          </p>
+          <p className="mt-1 text-xs text-detail-fg/55">with a public number</p>
+        </div>
+        <a href="#section4" className={cn(tile, 'block transition-colors hover:border-detail-fg/40')}>
+          <p className={label}>Songs on Juowle</p>
+          <p className="mt-2">
+            <KpiFigure value={songsCount} format={(v) => String(Math.round(v))} />
+          </p>
+          <p className="mt-1 text-xs text-detail-fg/55">see Popular Songs</p>
+        </a>
+      </div>
+
+      <div className="mt-4">
+        <div className="flex h-2.5 overflow-hidden rounded-full bg-detail-fg/10" role="img" aria-label="Share of combined audience by platform">
+          {items.map((f) => (
+            <div key={f.platform} title={`${f.platform}: ${Math.round((f.amount / total) * 100)}%`} style={{ width: `${(f.amount / total) * 100}%`, background: f.iconColor }} />
+          ))}
+        </div>
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-detail-fg/70">
+          {items.map((f) => (
+            <li key={f.platform} className="flex items-center gap-1.5">
+              <span className="size-2 rounded-full" style={{ background: f.iconColor }} />
+              {f.platform} <span className="tabular-nums text-detail-fg/50">{Math.round((f.amount / total) * 100)}%</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 const FAN_ORDER = ['Spotify', 'Instagram', 'YouTube', 'TikTok', 'Twitter', 'Facebook'];
 
 function FanbaseCard({ icon, iconColor, platform, number, label }) {
@@ -346,7 +440,7 @@ function FanbaseCard({ icon, iconColor, platform, number, label }) {
     <div
       ref={ref}
       className={cn(
-        'relative overflow-hidden rounded-[4px] border border-[#e6e6ea] bg-white px-2 py-5 text-center sm:py-6',
+        'relative overflow-hidden rounded-[4px] border border-detail-fg/15 bg-detail-card px-2 py-5 text-center sm:py-6',
         CARD_SHADOW,
       )}
     >
@@ -356,11 +450,11 @@ function FanbaseCard({ icon, iconColor, platform, number, label }) {
         className={cn(iconClass, 'pointer-events-none absolute -bottom-3 -right-2 select-none text-[4.75rem] leading-none opacity-[0.12]')}
         style={{ color: iconColor }}
       />
-      <div className="relative whitespace-nowrap font-[family-name:var(--font-anton)] text-3xl leading-none tracking-wide text-black tabular-nums lg:text-4xl">
-        {display ?? <span className="text-xl text-black/55">{number}</span>}
+      <div className="relative whitespace-nowrap font-[family-name:var(--font-anton)] text-3xl leading-none tracking-wide text-detail-fg tabular-nums lg:text-4xl">
+        {display ?? <span className="text-xl text-detail-fg/55">{number}</span>}
       </div>
-      <div className="relative mt-3 truncate text-[0.65rem] font-semibold uppercase tracking-wider text-black/75">{platform}</div>
-      <div className="relative truncate text-[0.6rem] uppercase tracking-wider text-black/60">{label}</div>
+      <div className="relative mt-3 truncate text-[0.65rem] font-semibold uppercase tracking-wider text-detail-fg/75">{platform}</div>
+      <div className="relative truncate text-[0.6rem] uppercase tracking-wider text-detail-fg/60">{label}</div>
     </div>
   );
 }
@@ -372,19 +466,19 @@ function SongCard({ img, title, artist, date, to }) {
       to={to}
       draggable={false}
       className={cn(
-        'group relative flex h-fit w-[78vw] max-w-[23.8em] shrink-0 select-none gap-2.5 rounded-[4px] border border-[#ddd] bg-white p-2 sm:w-[23.8em] sm:gap-4',
+        'group relative flex h-fit w-[78vw] max-w-[23.8em] shrink-0 select-none gap-2.5 rounded-[4px] border border-detail-fg/15 bg-detail-card p-2 sm:w-[23.8em] sm:gap-4',
         CARD_SHADOW,
       )}
     >
       <img src={img} alt="" draggable={false} loading="lazy" decoding="async" className="size-20 shrink-0 select-none rounded-[2px] object-cover [-webkit-user-drag:none] sm:size-24" onError={handleImageError} />
       <div className="flex min-w-0 flex-col justify-between py-1">
-        <div className="min-w-0 overflow-hidden border-b border-[#ddd] pb-1">
+        <div className="min-w-0 overflow-hidden border-b border-detail-fg/15 pb-1">
           <h3 data-selectable className="select-text truncate text-sm font-bold sm:text-base" style={{ color: COLOR.blue }}>
             {title}
           </h3>
-          <span data-selectable className="select-text truncate text-xs text-black/60 sm:text-sm">{artist}</span>
+          <span data-selectable className="select-text truncate text-xs text-detail-fg/60 sm:text-sm">{artist}</span>
         </div>
-        <div className="flex items-center gap-1 text-xs text-black/60 sm:text-sm">
+        <div className="flex items-center gap-1 text-xs text-detail-fg/60 sm:text-sm">
           <i className="bi bi-calendar4-event" />
           <span data-selectable className="select-text">{date}</span>
         </div>
@@ -492,14 +586,14 @@ function ArtistFaq({ items }) {
         {items.slice(0, 4).map((item, index) => {
           const isOpen = openIndex === index;
           return (
-            <div key={index} className="overflow-hidden rounded-[2px] border border-black/10">
+            <div key={index} className="overflow-hidden rounded-[2px] border border-detail-fg/10">
               <button
                 type="button"
                 onClick={() => setOpenIndex(isOpen ? null : index)}
                 aria-expanded={isOpen}
                 className={cn(
                   'flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors',
-                  isOpen ? 'bg-black text-[#f5f5fc] hover:bg-[#feec93] hover:text-black' : 'bg-white text-black hover:bg-black/5',
+                  isOpen ? 'bg-detail-fg text-detail hover:bg-[#feec93] hover:text-black' : 'bg-detail-card text-detail-fg hover:bg-detail-fg/5',
                 )}
               >
                 <span className="font-medium">{item.question}</span>
@@ -507,7 +601,7 @@ function ArtistFaq({ items }) {
               </button>
               {isOpen && (
                 <div
-                  className="border-t border-black/10 bg-white px-4 py-4 text-black [&_p]:leading-relaxed"
+                  className="border-t border-detail-fg/10 bg-detail-card px-4 py-4 text-detail-fg [&_p]:leading-relaxed"
                   dangerouslySetInnerHTML={{ __html: item.answerHtml }}
                 />
               )}
@@ -525,7 +619,7 @@ function ExpandToggle({ expanded, onClick }) {
       type="button"
       onClick={onClick}
       aria-expanded={expanded}
-      className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium text-black transition-opacity duration-200 hover:opacity-60"
+      className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium text-detail-fg transition-opacity duration-200 hover:opacity-60"
     >
       {expanded ? 'Show less' : 'Read more'}
       <ChevronDown className={cn('size-4 transition-transform duration-300', expanded && 'rotate-180')} />
@@ -558,7 +652,7 @@ function FollowButton({ slug, name, accent }) {
       title={isFollowing ? `Following ${name}` : `Follow ${name}`}
       className={cn(
         'inline-flex items-center justify-center rounded-full p-1 transition-colors duration-200',
-        isFollowing ? 'text-black' : 'text-black/40 hover:text-black',
+        isFollowing ? 'text-detail-fg' : 'text-detail-fg/40 hover:text-detail-fg',
       )}
       style={isFollowing ? { color: accent } : undefined}
     >
@@ -608,6 +702,13 @@ export default function ArtistPage() {
   // pick up a color actually lifted from the artist photo instead of a
   // hardcoded tan/navy pair.
   const avatarPalette = useCoverPalette(artist?.avatarImg);
+  usePageMeta({
+    title: artist ? `${artist.displayName} - Juowle` : undefined,
+    description: artist
+      ? `${artist.displayName}${artist.genre ? ` (${artist.genre})` : ''}: bio, links, top tracks and popular songs with lyrics.`
+      : undefined,
+    image: artist?.avatarImg,
+  });
   // Tint the site header with the avatar's flat dominant color (same as the
   // /lyrics header does with the cover), instead of the generic black bar.
   const setHeaderTheme = useHeaderThemeStore((st) => st.setTheme);
@@ -618,7 +719,11 @@ export default function ArtistPage() {
     setHeaderTheme({ bg: avatarPalette.solid, isLight: avatarPalette.isLight });
     return clearHeaderTheme;
   }, [hasArtist, avatarPalette.solid, avatarPalette.isLight, setHeaderTheme, clearHeaderTheme]);
-  const bioBg = `linear-gradient(270deg, ${tint(avatarPalette.accent, 0.35, 1)} 0%, ${tint(avatarPalette.accent, 0.35, 0.1)} 100%, rgb(245,245,251) 100%)`;
+  const { theme } = useTheme();
+  const [songView, setSongView] = useState('cards'); // Popular Songs: cards | table
+  const bioBg = theme === 'dark'
+    ? `linear-gradient(270deg, ${avatarPalette.accent} 0%, ${tint(avatarPalette.accent, -0.45, 1)} 100%)`
+    : `linear-gradient(270deg, ${tint(avatarPalette.accent, 0.35, 1)} 0%, ${tint(avatarPalette.accent, 0.35, 0.1)} 100%, rgb(245,245,251) 100%)`;
 
   const popularLinks = useMemo(
     () => (artist?.popularSongs ?? []).map((s) => ({ ...s, to: resolveLink(s.link) })),
@@ -650,7 +755,7 @@ export default function ArtistPage() {
   }
 
   return (
-    <div className="text-black">
+    <div className="artist-page bg-detail text-detail-fg">
       <Loader />
       {artist.isDraft && (
         <div className="fixed inset-x-0 bottom-0 z-[200] bg-black px-4 py-2 text-center text-xs text-[#feec93]">
@@ -664,7 +769,7 @@ export default function ArtistPage() {
       <figure
         id="artist-hero"
         className="relative z-10 h-[14em] w-full sm:h-[50vh]"
-        style={{ background: `linear-gradient(${avatarPalette.accent}, ${COLOR.white})` }}
+        style={{ background: `linear-gradient(${avatarPalette.accent}, var(--detail-bg))` }}
       >
         {/* Same container + 2-column split as the profile row below, so the avatar
             stays centered over the left column at every width. */}
@@ -680,11 +785,13 @@ export default function ArtistPage() {
         </div>
       </figure>
 
-      <main className="-mt-4 bg-[#f5f5fc] pb-12">
+      <main className="-mt-4 bg-detail pb-12">
         {/* Profile row */}
+        <ArtistSnapshot fanbase={artist.fanbase} songsCount={popularLinks.length} />
+
         <section className={cn(CONTAINER, 'flex flex-wrap')}>
           {/* Left: profile / bio / links / fanbase*/}
-          <div className="w-full pt-24 sm:pt-20 md:w-1/2 md:pr-3" id="section1">
+          <div className={cn('w-full md:w-1/2 md:pr-3', (artist.fanbase ?? []).some((f) => parseStat(f.number)) ? 'pt-10' : 'pt-24 sm:pt-20')} id="section1">
             <div className="py-3 text-center font-[family-name:var(--font-anton)]">
               <div className="mx-auto flex w-full items-center justify-center gap-2 sm:w-3/4">
                 <h1 className="text-2xl font-bold sm:text-3xl md:text-4xl">{artist.displayName}</h1>
@@ -692,7 +799,7 @@ export default function ArtistPage() {
               </div>
               <div className="mx-auto mt-1.5 flex w-full items-center justify-center gap-2 sm:w-3/4">
                 {artist.countryFlag && <img src={artist.countryFlag} alt="" className="h-4 w-auto" onError={handleImageError} />}
-                <span className="text-sm text-black/90 sm:text-base">{artist.countryName}</span>
+                <span className="text-sm text-detail-fg/90 sm:text-base">{artist.countryName}</span>
               </div>
             </div>
 
@@ -702,10 +809,10 @@ export default function ArtistPage() {
             <div className="flex flex-wrap items-stretch gap-3 sm:flex-nowrap">
               {/* Bio */}
               <div
-                className={cn('w-full rounded-[4px] border border-[#ddd] sm:w-[68%]', CARD_SHADOW)}
+                className={cn('w-full rounded-[4px] border border-detail-fg/15 sm:w-[68%]', CARD_SHADOW)}
                 style={{ background: bioBg }}
               >
-                <p className="rounded-t-[4px] border-b border-black px-3 py-1 font-medium">Bio Artist</p>
+                <p className="rounded-t-[4px] border-b border-detail-fg px-3 py-1 font-medium">Bio Artist</p>
                 <div className="px-1">
                   {artist.bio
                     .filter((row) => row.label !== 'Active Years')
@@ -717,10 +824,10 @@ export default function ArtistPage() {
 
               {/* Links */}
               <div
-                className={cn('flex w-full shrink-0 flex-col rounded-[4px] border border-[#ddd] sm:w-[28%]', CARD_SHADOW)}
+                className={cn('flex w-full shrink-0 flex-col rounded-[4px] border border-detail-fg/15 sm:w-[28%]', CARD_SHADOW)}
                 style={{ background: bioBg }}
               >
-                <p className="rounded-t-[4px] border-b border-black px-3 py-1 font-medium">Links</p>
+                <p className="rounded-t-[4px] border-b border-detail-fg px-3 py-1 font-medium">Links</p>
                 <div className="grid flex-1 grid-cols-4 content-center gap-3 p-3">
                   {(artist.links ?? []).map((l, i) => (
                     <div key={i} className="flex justify-center">
@@ -779,13 +886,13 @@ export default function ArtistPage() {
                         left border + left padding once it sits beside the image
                         on sm+. */}
                     {(artist.topTrack.achievements ?? []).length > 0 && (
-                    <div className="w-full border-t-4 border-[#ddd] pt-4 sm:w-auto sm:flex-1 sm:border-l-4 sm:border-t-0 sm:pl-6 sm:pt-0">
+                    <div className="w-full border-t-4 border-detail-fg/15 pt-4 sm:w-auto sm:flex-1 sm:border-l-4 sm:border-t-0 sm:pl-6 sm:pt-0">
                       {(artist.topTrack.achievements ?? []).map((a, i) => (
                         <div key={i} className="mb-4">
                           <div className="text-lg font-bold uppercase sm:text-xl" style={{ color: COLOR.blue }}>
                             {a.number}
                           </div>
-                          <span className="text-sm uppercase text-black/70">{a.label}</span>
+                          <span className="text-sm uppercase text-detail-fg/70">{a.label}</span>
                         </div>
                       ))}
                     </div>
@@ -801,7 +908,7 @@ export default function ArtistPage() {
                         dangerouslySetInnerHTML={{ __html: artist.topTrack.aboutHtml }}
                       />
                       {!songExpanded && (
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#f5f5fc] via-[#f5f5fc]/85 to-transparent" />
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-detail via-detail/85 to-transparent" />
                       )}
                       {!songExpanded && (
                         <div className="absolute inset-x-0 bottom-0 flex justify-center">
@@ -817,7 +924,7 @@ export default function ArtistPage() {
                   </div>
                 </>
               ) : (
-                <p className="text-sm text-black/50">No top track set yet.</p>
+                <p className="text-sm text-detail-fg/50">No top track set yet.</p>
               )}
             </div>
           </div>
@@ -828,11 +935,57 @@ export default function ArtistPage() {
           <SectionHeading id="popularSongs" icon={TrendingUp}>
             Popular Songs
           </SectionHeading>
-          <Carousel key={artist.slug} className="-mx-3 flex h-[21em] flex-col flex-wrap content-start gap-4 px-3 py-4">
-            {popularLinks.map((s, i) => (
-              <SongCard key={i} img={s.img} title={s.title} artist={s.artist} date={s.date} to={s.to} />
+          <div className="mb-2 flex justify-end gap-1" role="group" aria-label="Popular songs layout">
+            {[
+              ['cards', LayoutGrid, 'Cards'],
+              ['table', List, 'Table'],
+            ].map(([id, Icon, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setSongView(id)}
+                aria-pressed={songView === id}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs font-medium transition-colors',
+                  songView === id ? 'border-detail-fg bg-detail-fg text-detail' : 'border-detail-fg/20 text-detail-fg/70 hover:border-detail-fg/50',
+                )}
+              >
+                <Icon className="size-3.5" /> {label}
+              </button>
             ))}
-          </Carousel>
+          </div>
+          {songView === 'cards' ? (
+            <Carousel key={artist.slug} className="-mx-3 flex h-[21em] flex-col flex-wrap content-start gap-4 px-3 py-4">
+              {popularLinks.map((s, i) => (
+                <SongCard key={i} img={s.img} title={s.title} artist={s.artist} date={s.date} to={s.to} />
+              ))}
+            </Carousel>
+          ) : (
+            <ol className={cn('overflow-hidden rounded-[4px] border border-detail-fg/15 bg-detail-card', CARD_SHADOW)}>
+              {popularLinks.map((s, i) => {
+                const row = (
+                  <>
+                    <span className="w-7 shrink-0 text-center font-[family-name:var(--font-anton)] text-lg tabular-nums text-detail-fg/45">{i + 1}</span>
+                    <img src={s.img} alt="" loading="lazy" className="size-11 shrink-0 rounded object-cover" onError={handleImageError} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold" style={{ color: COLOR.blue }}>{s.title}</p>
+                      <p className="truncate text-xs text-detail-fg/60">{s.artist}</p>
+                    </div>
+                    <span className="hidden shrink-0 text-xs text-detail-fg/55 sm:block">{s.date}</span>
+                  </>
+                );
+                return (
+                  <li key={i} className="border-b border-detail-fg/10 last:border-b-0">
+                    {s.to ? (
+                      <Link to={s.to} className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-detail-fg/5">{row}</Link>
+                    ) : (
+                      <div className="flex items-center gap-3 px-4 py-2.5">{row}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </section>
 
         {/* Albums */}
@@ -860,7 +1013,7 @@ export default function ArtistPage() {
             </Carousel>
           ) : (
             <>
-              <p className="pb-3 text-sm text-black/60">
+              <p className="pb-3 text-sm text-detail-fg/60">
                 We don&apos;t have a similar artist for {artist.displayName} yet - please check out these other artists below.
               </p>
               <Carousel key={artist.slug} className="-mx-3 flex gap-4 px-3 py-4">

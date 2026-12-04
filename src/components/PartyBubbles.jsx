@@ -109,16 +109,16 @@ export default function PartyBubbles() {
 
   return (
     <div className="mt-6">
-      <div className="flex items-center gap-2 text-black">
+      <div className="flex items-center gap-2 text-detail-fg">
         <Users className="size-4" />
         <h3 className="font-[family-name:var(--font-anton)] text-lg tracking-wide">Listening Party</h3>
       </div>
-      <p className="mt-1.5 text-sm text-black/50">
+      <p className="mt-1.5 text-sm text-detail-fg/50">
         Live rooms right now — tap one to drop in and hear the same song, at the same moment, as everyone inside.
       </p>
 
       {parties.length === 0 ? (
-        <p className="mt-6 text-sm text-black/35">
+        <p className="mt-6 text-sm text-detail-fg/35">
           Nothing live at the moment — start one from the radio icon on the player.
         </p>
       ) : (

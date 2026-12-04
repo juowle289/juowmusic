@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Outlet, useMatch } from 'react-router-dom';
+import { Outlet, useLocation, useMatch } from 'react-router-dom';
 import AppHeader from '@/components/AppHeader';
 import GlobalAudioPlayer from '@/components/GlobalAudioPlayer';
 import ScrollToTop from '@/components/ScrollToTop';
@@ -8,7 +8,8 @@ import useHashScroll from '@/hooks/useHashScroll';
 import { useAuth } from '@/context/AuthContext';
 import { useFollowStore } from '@/stores/useFollowStore';
 import { useLikesStore } from '@/stores/useLikesStore';
-import { usePublicSongsStore } from '@/lib/publicSongsCache';
+import { usePlayerStore } from '@/stores/usePlayerStore';
+import { getAdminPlayableTracks, usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 import { ARTIST_NAV, HOME_NAV, LYRIC_NAV } from '@/config/navigation';
 
@@ -18,6 +19,7 @@ function useHeaderConfig() {
   const artistMatch = useMatch('/artist/:slug');
   const exploreMatch = useMatch('/explore');
   const profileMatch = useMatch('/profile');
+  const { pathname } = useLocation();
 
   if (homeMatch) {
     return { variant: 'home', menuItems: HOME_NAV };
@@ -29,6 +31,10 @@ function useHeaderConfig() {
   }
   if (artistMatch) {
     return { variant: 'section', menuItems: ARTIST_NAV, heroId: 'artist-hero' };
+  }
+  // Legal pages: same home-style menu as Profile/Explore.
+  if (['/terms', '/privacy', '/cookies'].includes(pathname)) {
+    return { variant: 'section', menuItems: [], homeMenu: true };
   }
   if (profileMatch) {
     // No sections of its own: always the home-style menu.
@@ -47,7 +53,9 @@ export default function AppLayout() {
   const headerConfig = useHeaderConfig();
   // Light/dark mode only re-skins Home, Explore and Profile; /lyrics and
   // /artist keep their own song/artist-colored header and footer.
-  const themedRoute = Boolean(useMatch('/') || useMatch('/explore') || useMatch('/profile'));
+  // Derived from the header config (Home = 'home' variant; Explore and Profile
+  // = the pages with the home-style menu) - no extra route matching needed.
+  const themedRoute = Boolean(headerConfig && (headerConfig.variant === 'home' || headerConfig.homeMenu));
   useListeningTracker();
   useHashScroll();
 
@@ -57,6 +65,13 @@ export default function AppLayout() {
   const { user } = useAuth();
   const setFollowUser = useFollowStore((s) => s.setUser);
   const setLikesUser = useLikesStore((s) => s.setUser);
+  // Once the public index has loaded, add the admin-created songs to the
+  // player queue next to the built-in ones.
+  const indexedSongs = usePublicSongsStore((s) => s.songs);
+  const mergeIntoPlaylist = usePlayerStore((s) => s.mergeIntoPlaylist);
+  useEffect(() => {
+    mergeIntoPlaylist(getAdminPlayableTracks());
+  }, [indexedSongs, mergeIntoPlaylist]);
   useEffect(() => {
     setFollowUser(user?.uid ?? null);
     setLikesUser(user?.uid ?? null);
@@ -71,6 +86,12 @@ export default function AppLayout() {
 
   return (
     <div className={themedRoute ? 'themed' : undefined}>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[300] focus:rounded-[2px] focus:bg-juow-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-black"
+      >
+        Skip to content
+      </a>
       {headerConfig && (
         <AppHeader
           variant={headerConfig.variant}
@@ -79,7 +100,9 @@ export default function AppLayout() {
           homeMenu={headerConfig.homeMenu}
         />
       )}
-      <Outlet />
+      <div id="main-content" tabIndex={-1} className="outline-none">
+        <Outlet />
+      </div>
       <ScrollToTop />
       {/* The player is dark by design in both modes. */}
       <div className="theme-fixed contents">

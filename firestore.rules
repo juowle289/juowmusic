@@ -29,10 +29,25 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Listening rooms. Guests can join and chat, and a guest-created room has no
+    // owner to protect, but a room created while signed in can only be changed
+    // by that account (it used to be editable by anybody with the link). Only an
+    // admin can delete a room. Chat messages are size-limited.
     match /parties/{partyId} {
-      allow read, create, update: if true;
+      allow read: if true;
+      allow create: if request.resource.data.get('hostUid', null) == null ||
+        (request.auth != null && request.resource.data.hostUid == request.auth.uid);
+      allow update: if isAdmin() ||
+        resource.data.get('hostUid', null) == null ||
+        (request.auth != null && request.auth.uid == resource.data.hostUid);
+      allow delete: if isAdmin();
       match /messages/{messageId} {
-        allow read, create: if true;
+        allow read: if true;
+        allow create: if request.resource.data.keys().hasOnly(['name', 'text', 'createdAt']) &&
+          request.resource.data.name is string && request.resource.data.name.size() <= 60 &&
+          request.resource.data.text is string && request.resource.data.text.size() >= 1 &&
+          request.resource.data.text.size() <= 500;
+        allow delete: if isAdmin();
       }
     }
 
@@ -53,29 +68,32 @@ service cloud.firestore {
 
     // Bình luận: Cho phép update để sửa comment chính chủ, hoặc xoá bởi admin
     // (kiểm duyệt - xem trang Admin > Comments).
+    // Comments: 1-2000 characters, authored by the signed-in account; the author can
+    // only edit the text (and the edit stamp), never the owner or the song it belongs to.
     match /comments/{commentId} {
       allow read: if true;
-      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid &&
+        request.resource.data.songSlug is string &&
+        request.resource.data.text is string &&
+        request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 2000 &&
+        request.resource.data.get('displayName', '').size() <= 100;
       allow update: if request.auth != null && resource.data.uid == request.auth.uid &&
-        request.resource.data.uid == resource.data.uid;
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt']) &&
+        request.resource.data.text is string &&
+        request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 2000;
       allow delete: if (request.auth != null && resource.data.uid == request.auth.uid) || isAdmin();
     }
 
+    // One report per account per comment: the client uses the id
+    // "<commentId>_<uid>", and rules refuse updates, so repeats can't pile up.
     match /reports/{reportId} {
-      allow create: if request.auth != null && request.resource.data.reporterUid == request.auth.uid;
-      // Only admins read these - that's the whole point of the Admin >
-      // Comments moderation queue.
+      allow create: if request.auth != null && request.resource.data.reporterUid == request.auth.uid &&
+        reportId == request.resource.data.commentId + '_' + request.auth.uid &&
+        request.resource.data.keys().hasOnly(['commentId', 'songSlug', 'reporterUid', 'createdAt']);
       allow read: if isAdmin();
       allow delete: if isAdmin();
     }
 
-    // Admin dashboard: songs/{id} and artists/{id}.
-    //  - Visitors can GET one published song/artist (drafts are admin-only -
-    //    this is real enforcement, not just a UI filter) but can NOT list the
-    //    collections; the public site reads the lightweight `meta/publicIndex`
-    //    doc below instead of downloading every song with its full lyrics.
-    //  - Anyone (even signed out) can bump a song's view count when they open
-    //    its lyrics page - ONLY that: a single `views` field, up by exactly 1.
     match /songs/{songId} {
       allow get: if isAdmin() || resource.data.get('status', 'published') != 'draft';
       allow list: if isAdmin();

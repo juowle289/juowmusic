@@ -61,7 +61,7 @@ const DEFAULT_EDGE_FADE = { width: '16%', opacity: 0.95 };
  * @param {number} [wheelSensitivity=0.25] - degrees of rotation per wheel-delta unit
  *
  * Visual Effects
- * @param {{width: string, opacity: number}|null} [edgeFade] - gradient fade-to-black at both edges; pass `null` to disable
+ * @param {{width: string, opacity: number}|null} [edgeFade] - gradient fade into the page surface (black in dark mode, white in light mode) at both edges; pass `null` to disable
  */
 export default function PlaylistCarousel({
   items,
@@ -344,7 +344,7 @@ export default function PlaylistCarousel({
             className="pointer-events-none absolute inset-y-0 left-0 z-10"
             style={{
               width: edgeFade.width,
-              background: `linear-gradient(to right, rgba(0,0,0,${edgeFade.opacity}), rgba(0,0,0,0))`,
+              background: `linear-gradient(to right, color-mix(in srgb, var(--page) ${Math.round(edgeFade.opacity * 100)}%, transparent), transparent)`,
             }}
           />
           <div
@@ -352,7 +352,7 @@ export default function PlaylistCarousel({
             className="pointer-events-none absolute inset-y-0 right-0 z-10"
             style={{
               width: edgeFade.width,
-              background: `linear-gradient(to left, rgba(0,0,0,${edgeFade.opacity}), rgba(0,0,0,0))`,
+              background: `linear-gradient(to left, color-mix(in srgb, var(--page) ${Math.round(edgeFade.opacity * 100)}%, transparent), transparent)`,
             }}
           />
         </>

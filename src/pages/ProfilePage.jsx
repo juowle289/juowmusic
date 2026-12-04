@@ -35,6 +35,7 @@ import {
 import SiteFooter from "@/components/SiteFooter";
 import ListeningWeather from "@/components/ListeningWeather";
 import LibraryPanel from "@/components/LibraryPanel";
+import AccountSafetyPanel from "@/components/AccountSafetyPanel";
 import MusicLoader from "@/components/MusicLoader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -842,6 +843,8 @@ export default function ProfilePage() {
                         {saving ? "Saving…" : "Save changes"}
                       </Button>
                     </form>
+
+                    <AccountSafetyPanel />
                   </>
                 )}
 

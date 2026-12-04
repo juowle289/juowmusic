@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { Music4, Users, Plus, ImageOff, AudioLines, ArrowRight, Sparkles, Eye, Pencil, RefreshCw } from 'lucide-react';
-import { songsAdmin, artistsAdmin, rebuildPublicIndex } from '@/lib/adminData';
+import { Music4, Users, Plus, ImageOff, AudioLines, ArrowRight, Sparkles, Eye, Pencil, RefreshCw, CheckCircle2, Download, Stethoscope } from 'lucide-react';
+import { songsAdmin, artistsAdmin, rebuildPublicIndex, exportBackup } from '@/lib/adminData';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 
 function StatCard({ icon: Icon, label, value, to, tone = 'accent' }) {
@@ -58,6 +58,103 @@ function PublicIndexCard() {
         className="inline-flex items-center gap-1.5 rounded-[2px] border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:border-juow-accent disabled:opacity-40"
       >
         <RefreshCw className={`size-3.5 ${state.busy ? 'animate-spin' : ''}`} /> Rebuild now
+      </button>
+    </div>
+  );
+}
+
+/** Everything an editor would want to fix, grouped: [{id, label, items:[{id, name, to}]}]. */
+function buildHealth(songs, artists) {
+  const published = songs.filter((s) => s.status !== 'draft');
+  const empty = (v) => !String(v ?? '').trim();
+  const song = (s) => ({ id: s.id, name: s.songTitle || s.id, to: `/admin/songs/${s.id}` });
+  const artist = (a) => ({ id: a.id, name: a.displayName || a.id, to: `/admin/artists/${a.id}` });
+  const hasSongs = new Set(songs.flatMap((s) => [s.artistSlug, (s.artistName || '').toLowerCase()]).filter(Boolean));
+  return [
+    { id: 'lyrics', label: 'Published songs without lyrics', items: published.filter((s) => empty(s.lyrics)).map(song) },
+    { id: 'desc', label: 'Published songs without a description', items: published.filter((s) => empty(s.description)).map(song) },
+    { id: 'sync', label: 'Songs with lyrics but no line-by-line sync', items: published.filter((s) => !empty(s.lyrics) && !s.lineTimestamps?.length).map(song) },
+    { id: 'link', label: 'Songs not linked to an artist page', items: songs.filter((s) => !s.artistSlug).map(song) },
+    { id: 'avatar', label: 'Artists without an avatar', items: artists.filter((a) => empty(a.avatarImg)).map(artist) },
+    { id: 'genre', label: 'Artists without a genre (no Similar Artists)', items: artists.filter((a) => empty(a.genre)).map(artist) },
+    { id: 'bio', label: 'Artists with no bio facts', items: artists.filter((a) => !(a.bio ?? []).length).map(artist) },
+    { id: 'country', label: 'Artists without a country / flag', items: artists.filter((a) => empty(a.country) || empty(a.countryFlag)).map(artist) },
+    {
+      id: 'nosongs',
+      label: 'Artists with no songs',
+      items: artists.filter((a) => !hasSongs.has(a.id) && !hasSongs.has((a.displayName || '').toLowerCase())).map(artist),
+    },
+  ].filter((g) => g.items.length > 0);
+}
+
+function ContentHealthCard({ songs, artists }) {
+  const groups = useMemo(() => buildHealth(songs, artists), [songs, artists]);
+  return (
+    <div className="mt-6 rounded-lg border border-border bg-muted/20 px-4 py-3 text-sm">
+      <p className="mb-2 flex items-center gap-2 font-medium text-foreground">
+        <Stethoscope className="size-4 text-[#8a6d00] dark:text-juow-accent" /> Content health
+      </p>
+      {groups.length === 0 ? (
+        <p className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+          <CheckCircle2 className="size-4" /> Nothing to fix - every song and artist looks complete.
+        </p>
+      ) : (
+        <div className="divide-y divide-border">
+          {groups.map((g) => (
+            <details key={g.id} className="py-2">
+              <summary className="flex cursor-pointer items-center justify-between gap-3 text-xs text-foreground">
+                <span>{g.label}</span>
+                <span className="rounded-[2px] bg-destructive/10 px-2 py-0.5 font-medium text-destructive">{g.items.length}</span>
+              </summary>
+              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                {g.items.slice(0, 12).map((it) => (
+                  <li key={it.id}>
+                    <Link to={it.to} className="text-[#8a6d00] hover:underline dark:text-juow-accent">
+                      {it.name}
+                    </Link>
+                  </li>
+                ))}
+                {g.items.length > 12 && <li className="text-muted-foreground">+ {g.items.length - 12} more</li>}
+              </ul>
+            </details>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BackupCard() {
+  const [state, setState] = useState({ busy: false, error: '' });
+  async function download() {
+    setState({ busy: true, error: '' });
+    try {
+      const data = await exportBackup();
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `juowmusic-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setState({ busy: false, error: '' });
+    } catch (err) {
+      setState({ busy: false, error: err.message || 'Could not export.' });
+    }
+  }
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 text-sm">
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-foreground">Backup</p>
+        <p className="text-xs text-muted-foreground">Download every song, artist and country you manage as one JSON file.</p>
+        {state.error && <p className="mt-1 text-xs text-destructive">{state.error}</p>}
+      </div>
+      <button
+        type="button"
+        onClick={download}
+        disabled={state.busy}
+        className="inline-flex items-center gap-1.5 rounded-[2px] border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:border-juow-accent disabled:opacity-40"
+      >
+        <Download className="size-3.5" /> {state.busy ? 'Preparing…' : 'Download backup'}
       </button>
     </div>
   );
@@ -251,6 +348,8 @@ export default function AdminDashboard() {
 
       {/* Recent lists */}
       <PublicIndexCard />
+      <BackupCard />
+      {songs && artists && <ContentHealthCard songs={songs} artists={artists} />}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-2">
         <RecentList

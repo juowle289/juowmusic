@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { playableTracks, tracksBySlug } from '@/data/playableTracks';
+import { getAdminPlayableTracks } from '@/lib/publicSongsCache';
 
 const DEFAULT_VINYL = 'https://c47ipy4nf5mpbbsp.public.blob.vercel-storage.com/images/Collections/vinylMusicDisk.jpg';
 
@@ -21,15 +22,14 @@ export default function useLyricPlayer(song) {
       vinylDiskSrc: DEFAULT_VINYL,
     };
 
-    // A song from the static catalogue gets the full browsable queue. One
-    // that isn't in it (e.g. created in the admin) becomes its own one-track
-    // queue instead: `setPlaylist` falls back to index 0 when the slug isn't
-    // found in the given list, which used to silently land on whatever
-    // track happened to be first in `playableTracks` - so the queue panel's
-    // "Now playing" row showed a different song than what was actually
-    // playing.
-    const isStaticTrack = Boolean(tracksBySlug[song.slug]);
-    setPlaylist(isStaticTrack ? playableTracks : [track], song.slug);
+    // The queue is the whole catalogue - the built-in songs plus every
+    // admin-created one that has audio - with the opened song current. (It
+    // used to be just this one song for an admin-created track, so the
+    // control player's list showed nothing else.)
+    const queue = [...playableTracks];
+    for (const t of getAdminPlayableTracks()) if (!queue.some((q) => q.slug === t.slug)) queue.push(t);
+    if (!queue.some((q) => q.slug === track.slug)) queue.push(track);
+    setPlaylist(queue, song.slug);
     playSong(track, false);
   }, [song, playSong, setPlaylist]);
 }
