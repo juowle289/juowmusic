@@ -8,7 +8,9 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "seed:parties": "node scripts/seed-mock-parties.js"
+    "seed:parties": "node scripts/seed-mock-parties.js",
+    "test:sync": "node scripts/sync-test.mjs",
+    "sim:sync": "node scripts/sync-sim.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

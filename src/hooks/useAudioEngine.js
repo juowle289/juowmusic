@@ -358,6 +358,29 @@ export default function useAudioEngine({
       }
     },
 
+    /** Live playback position (s) of the audible element - finer than the
+     * ~4 Hz timeupdate events, which Listening Party sync needs. */
+    getCurrentTime() {
+      return audioRefs[activeKeyRef.current].current?.currentTime ?? 0;
+    },
+
+    /** Listening Party drift correction: a few-percent speed change is
+     * inaudible (pitch is preserved), unlike a hard seek. */
+    setPlaybackRate(rate) {
+      for (const key of ['A', 'B']) {
+        const audio = audioRefs[key].current;
+        if (audio && audio.playbackRate !== rate) audio.playbackRate = rate;
+      }
+    },
+
+    /** Output latency (ms) the browser reports for this device (Bluetooth
+     * speakers are typically 100-250 ms behind a wired output). 0 if unknown. */
+    getOutputLatency() {
+      const ctx = ctxRef.current;
+      if (!ctx) return 0;
+      return ((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000;
+    },
+
     setVolume(volume) {
       ensureContext();
       if (masterGainRef.current) masterGainRef.current.gain.value = volume;

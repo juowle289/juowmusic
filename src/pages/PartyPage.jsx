@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/AuthContext';
 import { usePartySync } from '@/hooks/usePartySync';
+import SyncDiagnostics from '@/components/SyncDiagnostics';
 import { isHostOfParty } from '@/lib/party';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { handleImageError } from '@/lib/imageFallback';
@@ -132,6 +133,8 @@ export default function PartyPage() {
         </div>
 
         {/* Chat */}
+        <SyncDiagnostics role={role} party={party} />
+
         <div className="mt-6 flex h-[50vh] flex-col rounded-lg border border-white/10">
           <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2.5 text-sm text-white/60">
             <Users className="size-4" /> Chat
