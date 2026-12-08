@@ -27,6 +27,6 @@ jobs:
           VITE_ADMIN_EMAILS: ci@example.com
       # Fails the build if a secret-looking string slips into the repo
       - name: Scan for secrets
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
