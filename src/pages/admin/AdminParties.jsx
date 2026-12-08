@@ -52,12 +52,15 @@ export default function AdminParties() {
   useEffect(load, []);
 
   async function removeRoom(id) {
-    // A room's chat lives in a subcollection that isn't removed with the room.
-    const msgs = await getDocs(collection(db, 'parties', id, 'messages'));
-    for (let i = 0; i < msgs.docs.length; i += 400) {
-      const batch = writeBatch(db);
-      msgs.docs.slice(i, i + 400).forEach((m) => batch.delete(m.ref));
-      await batch.commit();
+    // A room's chat, reactions and member list are subcollections: they are not
+    // removed with the room document, so clear them first.
+    for (const sub of ['messages', 'reactions', 'members']) {
+      const snap = await getDocs(collection(db, 'parties', id, sub));
+      for (let i = 0; i < snap.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        snap.docs.slice(i, i + 400).forEach((m) => batch.delete(m.ref));
+        await batch.commit();
+      }
     }
     await deleteDoc(doc(db, 'parties', id));
   }

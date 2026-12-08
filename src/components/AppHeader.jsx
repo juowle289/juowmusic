@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { LogOut, Menu, Moon, Settings, Sun, User, X } from "lucide-react";
+import { Keyboard, LogOut, Menu, Moon, Settings, Sun, User, X } from "lucide-react";
+import { SHOW_SHORTCUTS_EVENT } from "@/lib/shortcuts";
 import SearchBox from "@/components/SearchBox";
 import { cn } from "@/lib/utils";
 import {
@@ -48,7 +49,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
   const lyricMatch = useMatch('/lyrics/:slug');
   const artistMatch = useMatch('/artist/:slug');
   const profileMatch = useMatch('/profile');
-  const { theme, toggleTheme } = useTheme();
+  const { theme, isDark, toggleTheme } = useTheme();
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -100,8 +101,8 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
   const panelClass = fixedLook
     ? "border-white/10 bg-black [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]"
     : "border-page-fg/10 bg-page";
-  const ThemeIcon = theme === "dark" ? Sun : Moon;
-  const themeLabel = theme === "dark" ? "Light mode" : "Dark mode";
+  const ThemeIcon = isDark ? Sun : Moon;
+  const themeLabel = isDark ? "Light mode" : "Dark mode";
   // /artist: transparent over the hero at first; the avatar color fills the
   // header only after scrolling down to about the avatar. (/lyrics keeps its
   // color from the start - its hero is a flat color of its own.)
@@ -123,7 +124,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
         themed
           ? "border-b border-transparent"
           : scrolled
-            ? "border-b border-page-fg/10 bg-page/80 backdrop-blur-md"
+            ? "border-b border-page-fg/10 bg-page/80 backdrop-blur-md [html.glass_&]:bg-white/[0.06] [html.glass_&]:backdrop-blur-2xl"
             : "border-b border-transparent bg-transparent",
       )}
       style={headerStyle}
@@ -212,6 +213,16 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
                   >
                     <Settings className="size-4" /> Settings
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountOpen(false);
+                      window.dispatchEvent(new CustomEvent(SHOW_SHORTCUTS_EVENT));
+                    }}
+                    className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-juow-soft transition-colors hover:bg-juow-accent hover:text-black"
+                  >
+                    <Keyboard className="size-4" /> Keyboard shortcuts
+                  </button>
                   <button
                     type="button"
                     onClick={toggleTheme}
@@ -315,6 +326,16 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
               >
                 <Settings className="size-4" /> Settings
               </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  window.dispatchEvent(new CustomEvent(SHOW_SHORTCUTS_EVENT));
+                }}
+                className="flex items-center gap-2 text-lg text-juow-soft hover:text-juow-accent"
+              >
+                <Keyboard className="size-4" /> Keyboard shortcuts
+              </button>
               <button
                 type="button"
                 onClick={toggleTheme}

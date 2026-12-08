@@ -206,7 +206,7 @@ function Visualizer({
         <span
           key={i}
           ref={(el) => (barRefs.current[i] = el)}
-          className="h-full w-[3px] origin-bottom rounded-full bg-black/70 transition-transform duration-75"
+          className="h-full w-[3px] origin-bottom rounded-full bg-ui-fg/70 transition-transform duration-75"
           style={{ transform: "scaleY(0.18)" }}
         />
       ))}
@@ -229,9 +229,9 @@ function SeekBar({
   if (compact) {
     return (
       <div className="relative h-2 w-full">
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden rounded-full bg-black/15">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden rounded-full bg-ui-fg/15">
           <div
-            className="h-full rounded-full bg-black"
+            className="h-full rounded-full bg-ui-fg"
             style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
           />
         </div>
@@ -766,7 +766,7 @@ export default function GlobalAudioPlayer() {
                 exit={{ opacity: 0 }}
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}
                 className={cn(
-                  "fixed inset-x-3 bottom-3 z-50 flex h-[4.5rem] items-center gap-1.5 rounded-[2px] border border-black/10 bg-white/85 p-0 pr-1 shadow-[0_8px_28px_rgba(0,0,0,0.16)] backdrop-blur-2xl sm:inset-x-[10%] sm:bottom-[6%] sm:h-[4.25rem] sm:gap-3 sm:rounded-[2px] sm:border-black/80 sm:bg-white/40 sm:p-0 sm:pr-2 sm:shadow-[0.1em_0.2em_0.8em_rgba(0,0,0,0.25)] sm:backdrop-blur-md",
+                  "fixed inset-x-3 bottom-3 z-50 flex h-[4.5rem] items-center gap-1.5 rounded-[2px] border border-ui-fg/10 bg-ui/85 p-0 pr-1 shadow-[0_8px_28px_rgba(0,0,0,0.16)] backdrop-blur-2xl sm:inset-x-[10%] sm:bottom-[6%] sm:h-[4.25rem] sm:gap-3 sm:rounded-[2px] sm:border-black/80 sm:bg-white/40 sm:p-0 sm:pr-2 sm:shadow-[0.1em_0.2em_0.8em_rgba(0,0,0,0.25)] sm:backdrop-blur-md",
                   NO_CALLOUT,
                 )}
                 onTouchStart={handleBarTouchStart}
@@ -832,7 +832,7 @@ export default function GlobalAudioPlayer() {
                       onError={handleImageError}
                     />
                     <div className="flex min-w-0 flex-1 flex-col text-left">
-                      <MarqueeText className="w-full text-sm font-semibold text-black sm:text-base">
+                      <MarqueeText className="w-full text-sm font-semibold text-ui-fg sm:text-base">
                         <Link
                           to={`/lyrics/${currentSong.slug}`}
                           draggable={false}
@@ -841,7 +841,7 @@ export default function GlobalAudioPlayer() {
                           {currentSong.songTitle}
                         </Link>
                       </MarqueeText>
-                      <MarqueeText className="w-full text-xs text-black/60 sm:text-sm">
+                      <MarqueeText className="w-full text-xs text-ui-fg/60 sm:text-sm">
                         <ArtistLinks names={currentSong.artistName} />
                       </MarqueeText>
                     </div>
@@ -854,7 +854,7 @@ export default function GlobalAudioPlayer() {
                     onClick={prev}
                     disabled={!canPrev}
                     aria-label="Previous track"
-                    className="hidden size-8 place-items-center text-black disabled:opacity-30 sm:grid"
+                    className="hidden size-8 place-items-center text-ui-fg disabled:opacity-30 sm:grid"
                   >
                     <SkipBack className="size-4 fill-current" />
                   </button>
@@ -867,7 +867,7 @@ export default function GlobalAudioPlayer() {
                     onClick={next}
                     disabled={!canNext}
                     aria-label="Next track"
-                    className="hidden size-8 place-items-center text-black disabled:opacity-30 sm:grid"
+                    className="hidden size-8 place-items-center text-ui-fg disabled:opacity-30 sm:grid"
                   >
                     <SkipForward className="size-4 fill-current" />
                   </button>
@@ -876,7 +876,7 @@ export default function GlobalAudioPlayer() {
                     onClick={next}
                     disabled={!canNext}
                     aria-label="Next track"
-                    className="grid size-9 place-items-center rounded-full text-black/60 transition-colors active:bg-black/5 disabled:opacity-30 sm:hidden"
+                    className="grid size-9 place-items-center rounded-full text-ui-fg/60 transition-colors active:bg-ui-fg/5 disabled:opacity-30 sm:hidden"
                   >
                     <SkipForward className="size-4 fill-current" />
                   </button>
@@ -884,7 +884,7 @@ export default function GlobalAudioPlayer() {
 
                 {/* Shared width for time/SeekBar/time - a single row now, no bars underneath. */}
                 <div className="hidden min-w-0 flex-1 items-center gap-3 sm:flex">
-                  <span className="hidden w-10 shrink-0 text-xs tabular-nums text-black/70 sm:inline">
+                  <span className="hidden w-10 shrink-0 text-xs tabular-nums text-ui-fg/70 sm:inline">
                     {formatTime(currentTime)}
                   </span>
                   <SeekBar
@@ -893,7 +893,7 @@ export default function GlobalAudioPlayer() {
                     onCommit={handleSeekCommit}
                     waveform={waveformBars}
                   />
-                  <span className="hidden w-10 shrink-0 text-right text-xs tabular-nums text-black/70 sm:inline">
+                  <span className="hidden w-10 shrink-0 text-right text-xs tabular-nums text-ui-fg/70 sm:inline">
                     -{formatTime(remaining)}
                   </span>
                 </div>
@@ -920,10 +920,10 @@ export default function GlobalAudioPlayer() {
                   aria-pressed={crossfadeEnabled}
                   title={crossfadeEnabled ? "Crossfade: on" : "Crossfade: off"}
                   className={cn(
-                    "hidden shrink-0 rounded-full p-1.5 transition-colors sm:block hover:bg-gray-100 hover:font-bold hover:text-black hover:[&>svg]:stroke-[2.5]",
+                    "hidden shrink-0 rounded-full p-1.5 transition-colors sm:block hover:font-bold hover:text-ui-fg hover:[&>svg]:stroke-[2.5]",
                     crossfadeEnabled
-                      ? "bg-black font-bold text-juow-accent [&>svg]:stroke-[2.5]"
-                      : "text-black/40",
+                      ? "font-bold text-ui-fg [&>svg]:stroke-[2.5]"
+                      : "text-ui-fg/40",
                   )}
                 >
                   <Blend className="size-5" />
@@ -938,10 +938,10 @@ export default function GlobalAudioPlayer() {
                     onClick={() => setQueueOpen((v) => !v)}
                     aria-label="Toggle queue"
                     className={cn(
-                      "rounded-full p-1.5 transition-colors hover:bg-gray-100 hover:font-bold hover:text-black hover:[&>svg]:stroke-[2.5]",
+                      "rounded-full p-1.5 transition-colors hover:font-bold hover:text-ui-fg hover:[&>svg]:stroke-[2.5]",
                       queueOpen
-                        ? "bg-black font-bold text-juow-accent [&>svg]:stroke-[2.5]"
-                        : "text-black/50",
+                        ? "font-bold text-ui-fg [&>svg]:stroke-[2.5]"
+                        : "text-ui-fg/50",
                     )}
                   >
                     <ListMusic className="size-5" />
@@ -987,8 +987,8 @@ export default function GlobalAudioPlayer() {
                   className={cn(
                     "hidden shrink-0 rounded-full p-1.5 transition-colors sm:block",
                     partyActive || starting
-                      ? "bg-black font-bold text-juow-accent [&>svg]:stroke-[2.5]"
-                      : "text-black/50 hover:bg-gray-100 hover:font-bold hover:text-black hover:[&>svg]:stroke-[2.5]",
+                      ? "font-bold text-ui-fg [&>svg]:stroke-[2.5]"
+                      : "text-ui-fg/50 hover:font-bold hover:text-ui-fg hover:[&>svg]:stroke-[2.5]",
                     starting && "cursor-wait",
                   )}
                 >
@@ -999,7 +999,7 @@ export default function GlobalAudioPlayer() {
                   type="button"
                   onClick={() => setFullscreen(true)}
                   aria-label="Full screen"
-                  className="hidden shrink-0 rounded-full p-1.5 text-black/60 transition-colors hover:bg-gray-100 hover:font-bold hover:text-black hover:[&>svg]:stroke-[2.5] active:bg-black active:font-bold active:text-juow-accent active:[&>svg]:stroke-[2.5] sm:block"
+                  className="hidden shrink-0 rounded-full p-1.5 text-ui-fg/60 transition-colors hover:font-bold hover:text-ui-fg hover:[&>svg]:stroke-[2.5] active:font-bold active:text-ui-fg active:[&>svg]:stroke-[2.5] sm:block"
                 >
                   <Expand className="size-5" />
                 </button>

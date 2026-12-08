@@ -1,14 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Copy, LogOut, Radio, Send, Users } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Check, Copy, LogOut } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { usePartySync } from '@/hooks/usePartySync';
+import usePartyConductor from '@/hooks/usePartyConductor';
+import usePartyExtras from '@/hooks/usePartyExtras';
 import SyncDiagnostics from '@/components/SyncDiagnostics';
+import Backdrop from '@/components/party/Backdrop';
+import ReactionLayer from '@/components/party/ReactionLayer';
+import NowPlaying from '@/components/party/NowPlaying';
+import QueuePanel from '@/components/party/QueuePanel';
+import ChatPanel from '@/components/party/ChatPanel';
 import { isHostOfParty } from '@/lib/party';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { handleImageError } from '@/lib/imageFallback';
 import { cn } from '@/lib/utils';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 
@@ -30,21 +34,17 @@ export default function PartyPage() {
   });
   const displayName = user?.displayName || user?.email || nickname;
   const [nicknameInput, setNicknameInput] = useState('');
+  const [tab, setTab] = useState('queue'); // mobile only: 'queue' | 'chat'
+  const [copied, setCopied] = useState(false);
 
   const { party, messages, sendMessage } = usePartySync(partyId, role, displayName);
+  const { members, events, sendReaction } = usePartyExtras(partyId, displayName, role);
+  usePartyConductor(role === 'host');
+
   const localSong = usePlayerStore((s) => s.currentSong);
   const localIsPlaying = usePlayerStore((s) => s.isPlaying);
-
   const song = party?.song ?? (role === 'host' ? localSong : null);
   const isPlaying = role === 'host' ? localIsPlaying : !!party?.isPlaying;
-
-  const [messageText, setMessageText] = useState('');
-  const [copied, setCopied] = useState(false);
-  const listEndRef = useRef(null);
-
-  useEffect(() => {
-    listEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length]);
 
   const saveNickname = () => {
     const trimmed = nicknameInput.trim();
@@ -57,127 +57,104 @@ export default function PartyPage() {
     }
   };
 
-  const handleSend = (e) => {
-    e.preventDefault();
-    if (!messageText.trim()) return;
-    sendMessage(messageText);
-    setMessageText('');
-  };
-
-  // "Leave" used to hard-navigate to the homepage. A party someone joined
-  // from a lyrics page's invite should just close back to wherever they
-  // came from - same pattern ProfilePage's back button uses - falling back
-  // to home only when there's genuinely no previous page in this tab's
-  // history (e.g. the invite link was opened directly).
+  // Leave goes back to wherever the person came from (an invite opened directly
+  // has no history, so fall back to home).
   const leaveParty = () => {
     if (window.history.length > 1) navigate(-1);
     else navigate('/');
   };
 
   const copyLink = async () => {
-    const url = `${window.location.origin}/party/${partyId}`;
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(`${window.location.origin}/party/${partyId}`);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setTimeout(() => setCopied(false), 1600);
     } catch {
       // Clipboard blocked - the link is in the address bar regardless.
     }
   };
 
-  const needsNickname = !user && !nickname;
+  const ended = party?.ended && role === 'guest';
+  const listeners = Math.max(1, members.length);
+  const btn = 'inline-flex h-9 items-center gap-1.5 border border-white/20 px-3 text-xs font-medium text-white transition-colors hover:border-juow-accent hover:text-juow-accent';
 
   return (
-    <div className="min-h-screen bg-black px-4 pb-32 pt-8 text-white sm:px-8">
-      <div className="mx-auto max-w-3xl">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
-          <div className="flex items-center gap-2">
-            <Radio className="size-5 text-juow-accent" />
+    <div className="relative min-h-screen text-white">
+      <Backdrop cover={song?.coverSrc} />
+      <ReactionLayer events={events} />
+
+      <div className="relative z-10 mx-auto max-w-6xl px-4 pb-24 pt-5 sm:px-8">
+        {/* Top bar */}
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-4">
+          <div className="flex items-center gap-4">
+            <Link to="/" className="font-[family-name:var(--font-anton)] text-xl tracking-wide hover:text-juow-accent" aria-label="Juowle home">
+              JUOWLE
+            </Link>
+            <span className="h-5 w-px bg-white/25" aria-hidden />
             <div>
-              <h1 className="font-[family-name:var(--font-anton)] text-2xl leading-none">Listening Party</h1>
-              <p className="mt-1 text-xs text-white/50">
-                {role === 'host' ? "You're hosting — playback here controls everyone." : "Following the host — your player syncs automatically."}
+              <h1 className="text-[0.7rem] font-semibold uppercase tracking-[0.24em] text-white/80">Listening party</h1>
+              <p className="mt-0.5 flex items-center gap-2 text-[0.65rem] uppercase tracking-[0.18em] text-white/45">
+                <span className={cn('size-1.5 rounded-full', ended ? 'bg-white/30' : 'animate-pulse bg-juow-accent')} />
+                {ended ? 'Ended' : 'Live'} · {role === 'host' ? 'Host' : 'Guest'}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button type="button" onClick={copyLink} variant="outline" className="h-9 gap-1.5 border-white/20 bg-transparent text-xs text-white hover:bg-white/10">
-              <Copy className="size-3.5" /> {copied ? 'Copied!' : 'Copy invite link'}
-            </Button>
-            <Button type="button" onClick={leaveParty} variant="outline" className="h-9 gap-1.5 border-white/20 bg-transparent text-xs text-white hover:bg-white/10">
+            <button type="button" onClick={copyLink} className={btn}>
+              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? 'Link copied' : 'Invite link'}
+            </button>
+            <button type="button" onClick={leaveParty} className={btn}>
               <LogOut className="size-3.5" /> Leave
-            </Button>
+            </button>
           </div>
+        </header>
+
+        {ended && (
+          <p className="mt-4 border border-white/20 bg-black/50 px-4 py-3 text-sm text-white/75">
+            The host has ended this party. You can keep chatting, or{' '}
+            <button type="button" onClick={leaveParty} className="underline underline-offset-4 hover:text-juow-accent">
+              leave
+            </button>
+            .
+          </p>
+        )}
+
+        {/* Mobile: switch between queue and chat */}
+        <div className="mt-5 grid grid-cols-2 gap-px bg-white/15 lg:hidden" role="tablist" aria-label="Room sections">
+          {[
+            ['queue', 'Up next'],
+            ['chat', 'Chat'],
+          ].map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn('py-2.5 text-xs font-semibold uppercase tracking-[0.18em]', tab === id ? 'bg-white text-black' : 'bg-black/60 text-white/70')}>
+              {label}
+            </button>
+          ))}
         </div>
 
-        {/* Now playing */}
-        <div className="mt-6 flex items-center gap-4 rounded-lg border border-white/10 bg-white/5 p-4">
-          {song ? (
-            <>
-              <img src={song.coverSrc} alt="" className="size-16 shrink-0 rounded object-cover" onError={handleImageError} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{song.songTitle}</p>
-                <p className="truncate text-sm text-white/60">{song.artistName}</p>
-                <p className="mt-1 flex items-center gap-1.5 text-xs text-white/40">
-                  <span className={cn('size-1.5 rounded-full', isPlaying ? 'bg-juow-accent' : 'bg-white/30')} />
-                  {isPlaying ? 'Playing' : 'Paused'}
-                </p>
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-white/50">
-              {role === 'host' ? 'Play a song to start the party.' : 'Waiting for the host to start playing something…'}
-            </p>
-          )}
-        </div>
-
-        {/* Chat */}
-        <SyncDiagnostics role={role} party={party} />
-
-        <div className="mt-6 flex h-[50vh] flex-col rounded-lg border border-white/10">
-          <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2.5 text-sm text-white/60">
-            <Users className="size-4" /> Chat
-          </div>
-
-          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
-            {messages.length === 0 && <p className="text-center text-sm text-white/30">No messages yet — say hi.</p>}
-            {messages.map((m) => (
-              <div key={m.id} className="text-sm">
-                <span className="font-medium text-juow-accent">{m.name}: </span>
-                <span className="text-white/80">{m.text}</span>
-              </div>
-            ))}
-            <div ref={listEndRef} />
-          </div>
-
-          {needsNickname ? (
-            <div className="flex items-center gap-2 border-t border-white/10 p-3">
-              <Input
-                value={nicknameInput}
-                onChange={(e) => setNicknameInput(e.target.value)}
-                placeholder="Pick a nickname to chat"
-                className="h-9 border-white/15 bg-white/5 text-sm text-white placeholder:text-white/30"
-              />
-              <Button type="button" onClick={saveNickname} className="h-9 bg-juow-accent text-black hover:bg-juow-accent/90">
-                Set
-              </Button>
+        <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <div className="space-y-5">
+            <NowPlaying song={song} isPlaying={isPlaying} role={role} partyId={partyId} listeners={listeners} />
+            <div className={cn(tab === 'queue' ? 'block' : 'hidden', 'lg:block')}>
+              <QueuePanel role={role} queue={party?.queue} autoplay={party?.autoplay} />
             </div>
-          ) : (
-            <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-white/10 p-3">
-              <Input
-                value={messageText}
-                onChange={(e) => setMessageText(e.target.value)}
-                placeholder="Say something…"
-                maxLength={500}
-                className="h-9 border-white/15 bg-white/5 text-sm text-white placeholder:text-white/30"
-              />
-              <Button type="submit" disabled={!messageText.trim()} className="h-9 shrink-0 bg-juow-accent text-black hover:bg-juow-accent/90 disabled:opacity-40">
-                <Send className="size-4" />
-              </Button>
-            </form>
-          )}
+          </div>
+
+          <div className={cn(tab === 'chat' ? 'block' : 'hidden', 'lg:block')}>
+            <ChatPanel
+              messages={messages}
+              onSend={sendMessage}
+              onReact={sendReaction}
+              members={members}
+              selfName={displayName}
+              needsNickname={!user && !nickname}
+              nicknameInput={nicknameInput}
+              setNicknameInput={setNicknameInput}
+              onSaveNickname={saveNickname}
+            />
+          </div>
         </div>
+
+        <SyncDiagnostics role={role} party={party} />
       </div>
     </div>
   );

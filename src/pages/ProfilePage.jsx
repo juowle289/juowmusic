@@ -31,10 +31,14 @@ import {
   User,
   Flame,
   Heart,
+  Info,
+  Keyboard,
+  Search,
 } from "lucide-react";
 import SiteFooter from "@/components/SiteFooter";
 import ListeningWeather from "@/components/ListeningWeather";
 import LibraryPanel from "@/components/LibraryPanel";
+import { AboutTab, ShortcutsTab } from "@/components/ProfileExtraTabs";
 import AccountSafetyPanel from "@/components/AccountSafetyPanel";
 import MusicLoader from "@/components/MusicLoader";
 import { Button } from "@/components/ui/button";
@@ -259,7 +263,11 @@ export default function ProfilePage() {
           ? "notifications"
           : tabParam === "library"
             ? "library"
-            : "overview";
+            : tabParam === "about"
+              ? "about"
+              : tabParam === "shortcuts"
+                ? "shortcuts"
+                : "overview";
   const [settingsTab, setSettingsTab] = useState("account"); // 'account' | 'appearance'
   const displayName = user?.displayName || user?.email || "juowle";
   const { history, loading: historyLoading } = useListeningHistory(user?.uid);
@@ -390,6 +398,13 @@ export default function ProfilePage() {
       <main className="w-full px-4 py-10 sm:px-8 md:px-16">
         <div className="flex flex-col gap-8 md:flex-row">
           <nav className="flex shrink-0 divide-x divide-page-fg/10 border border-page-fg/10 md:w-48 md:flex-col md:divide-x-0 md:divide-y">
+            {/* Visual only for now: a search field for jumping to a section. */}
+            <div className="hidden px-3 py-3 md:block">
+              <div className="flex items-center gap-2 border border-page-fg/15 px-2.5 py-1.5 text-juow-soft/50">
+                <Search className="size-3.5 shrink-0" />
+                <span className="text-xs">Search settings…</span>
+              </div>
+            </div>
             <SidebarTabButton
               active={tab === "overview"}
               onClick={() => setSearchParams({}, { replace: true })}
@@ -439,6 +454,20 @@ export default function ProfilePage() {
                   </span>
                 )}
               </span>
+            </SidebarTabButton>
+            <SidebarTabButton
+              active={tab === "about"}
+              onClick={() => setSearchParams({ tab: "about" }, { replace: true })}
+              icon={Info}
+            >
+              About
+            </SidebarTabButton>
+            <SidebarTabButton
+              active={tab === "shortcuts"}
+              onClick={() => setSearchParams({ tab: "shortcuts" }, { replace: true })}
+              icon={Keyboard}
+            >
+              Shortcuts
             </SidebarTabButton>
             {isAdmin && (
               <Link
@@ -916,6 +945,19 @@ export default function ProfilePage() {
                           >
                             {t("settings.appearance.theme.dark")}
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setTheme("default")}
+                            title="Frosted glass over a blurred cover"
+                            className={cn(
+                              "px-4 py-2 text-sm font-medium transition-colors",
+                              theme === "default"
+                                ? "bg-juow-accent text-black"
+                                : "text-juow-soft/60 hover:text-juow-soft",
+                            )}
+                          >
+                            Default
+                          </button>
                         </div>
                       </div>
 
@@ -939,6 +981,16 @@ export default function ProfilePage() {
               </motion.section>
             )}
 
+            {tab === "about" && (
+              <motion.section key="about" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
+                <AboutTab />
+              </motion.section>
+            )}
+            {tab === "shortcuts" && (
+              <motion.section key="shortcuts" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
+                <ShortcutsTab />
+              </motion.section>
+            )}
             {tab === "library" && (
               <motion.section
                 key="library"

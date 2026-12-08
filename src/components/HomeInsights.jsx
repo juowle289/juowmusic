@@ -8,6 +8,7 @@ import { SONG_COUNTRY_ID } from '@/data/songCountries';
 import { usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 import { handleImageError } from '@/lib/imageFallback';
+import { cn } from '@/lib/utils';
 
 const MULT = { '': 1, K: 1e3, M: 1e6, B: 1e9 };
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
@@ -45,7 +46,7 @@ function Tile({ icon: Icon, label, value, hint, delay }) {
  * from data the site already has (the built-in songs' view counts plus the
  * live view counter of admin-created songs) - nothing is invented.
  */
-export default function HomeInsights() {
+export default function HomeInsights({ className }) {
   const adminSongs = usePublicSongsStore((s) => s.songs);
   const adminArtists = usePublicArtistsStore((s) => s.artists);
 
@@ -76,7 +77,7 @@ export default function HomeInsights() {
   const max = rows[0]?.views || 1;
 
   return (
-    <section className="mt-24 md:mt-32" aria-labelledby="insights-heading">
+    <section className={cn('mt-24 md:mt-32', className)} aria-labelledby="insights-heading">
       <h2 id="insights-heading" className="section-heading text-4xl md:text-[3.6em]">
         AT A GLANCE
       </h2>
