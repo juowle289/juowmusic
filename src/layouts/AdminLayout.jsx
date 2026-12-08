@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, NavLink, Outlet } from 'react-router-dom';
 import {
   LayoutDashboard,
+  ArrowLeftRight,
   Globe,
   Radio,
   Music4,
@@ -26,6 +27,7 @@ const NAV = [
   { to: '/admin/songs', label: 'Songs', icon: Music4 },
   { to: '/admin/artists', label: 'Artists', icon: Users },
   { to: '/admin/countries', label: 'Countries', icon: Globe },
+  { to: '/admin/data', label: 'Import / Export', icon: ArrowLeftRight },
   { to: '/admin/comments', label: 'Comments', icon: MessageSquareWarning },
   { to: '/admin/parties', label: 'Parties', icon: Radio },
   { to: '/admin/users', label: 'Users', icon: UserCog },

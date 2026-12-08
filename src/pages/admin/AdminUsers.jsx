@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Loader2, Search, ShieldBan, ShieldCheck, ShieldPlus, ShieldMinus, Users } from 'lucide-react';
+import { Loader2, ShieldBan, ShieldCheck, ShieldPlus, ShieldMinus, Users } from 'lucide-react';
 import { useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Input } from '@/components/ui/input';
+import DataTable from '@/components/admin/DataTable';
+import Pagination from '@/components/admin/Pagination';
+import Toolbar, { FilterSelect } from '@/components/admin/Toolbar';
 import {
   listUsers,
   listUsersFromFirestore,
@@ -21,6 +23,10 @@ export default function AdminUsers() {
   useDocumentTitle('Admin · Users');
   const { user: me } = useAuth();
   const [q, setQ] = useState('');
+  const [role, setRole] = useState('all');
+  const [sort, setSort] = useState({ key: 'joined', dir: 'desc' });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [users, setUsers] = useState(null);
   const [nextPageToken, setNextPageToken] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -51,10 +57,33 @@ export default function AdminUsers() {
   useEffect(load, []);
 
   const visibleUsers = useMemo(() => {
+    if (!users) return [];
     const query = q.trim().toLowerCase();
-    if (!query || !users) return users;
-    return users.filter((u) => `${u.displayName ?? ''} ${u.email ?? ''} ${u.uid}`.toLowerCase().includes(query));
-  }, [users, q]);
+    const time = (v) => (v ? new Date(v).getTime() || 0 : 0);
+    const key = {
+      name: (u) => (u.displayName || u.email || '').toLowerCase(),
+      role: (u) => (u.isAdmin ? 0 : u.disabled ? 2 : 1),
+      joined: (u) => time(u.createdAt),
+      seen: (u) => time(u.lastSignInAt),
+    }[sort.key];
+    return users
+      .filter((u) => {
+        if (role === 'admin' && !u.isAdmin) return false;
+        if (role === 'disabled' && !u.disabled) return false;
+        if (role === 'verified' && !u.emailVerified) return false;
+        if (role === 'unverified' && u.emailVerified) return false;
+        return !query || `${u.displayName ?? ''} ${u.email ?? ''} ${u.uid}`.toLowerCase().includes(query);
+      })
+      .sort((x, y) => {
+        const a1 = key(x);
+        const b1 = key(y);
+        const c = typeof a1 === 'number' ? a1 - b1 : String(a1).localeCompare(String(b1));
+        return sort.dir === 'asc' ? c : -c;
+      });
+  }, [users, q, role, sort]);
+  useEffect(() => setPage(1), [q, role, sort, pageSize, users]);
+  const pageCount = Math.max(1, Math.ceil(visibleUsers.length / pageSize));
+  const pageRows = visibleUsers.slice((page - 1) * pageSize, page * pageSize);
 
   async function loadMore() {
     if (!nextPageToken) return;
@@ -99,6 +128,71 @@ export default function AdminUsers() {
     }
   }
 
+  const actionBtn = 'inline-flex items-center gap-1.5 rounded-[3px] border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors disabled:opacity-40';
+  const columns = [
+    {
+      id: 'name',
+      label: 'User',
+      sortable: true,
+      cell: (u) => (
+        <div className="min-w-0">
+          <p className="truncate font-medium text-foreground">{u.displayName || u.email || u.uid}</p>
+          <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+        </div>
+      ),
+    },
+    {
+      id: 'role',
+      label: 'Role',
+      sortable: true,
+      cell: (u) => (
+        <span className="flex flex-wrap gap-1.5">
+          {u.uid === me?.uid && <span className="rounded-[2px] bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">You</span>}
+          {u.isAdmin ? (
+            <span className="rounded-[2px] bg-juow-accent/15 px-2 py-0.5 text-[11px] font-medium text-[#8a6d00] dark:text-juow-accent">Admin</span>
+          ) : (
+            <span className="rounded-[2px] bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Member</span>
+          )}
+          {u.disabled && <span className="rounded-[2px] bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">Disabled</span>}
+          {!u.emailVerified && <span className="rounded-[2px] bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600">Unverified</span>}
+        </span>
+      ),
+    },
+    { id: 'joined', label: 'Joined', sortable: true, className: 'hidden md:table-cell', cell: (u) => <span className="whitespace-nowrap text-xs text-muted-foreground">{fmtDate(u.createdAt)}</span> },
+    { id: 'seen', label: 'Last seen', sortable: true, className: 'hidden md:table-cell', cell: (u) => <span className="whitespace-nowrap text-xs text-muted-foreground">{fmtDate(u.lastSignInAt)}</span> },
+    {
+      id: 'actions',
+      label: '',
+      align: 'right',
+      cell: (u) => (
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => toggleAdmin(u)}
+            disabled={busyUid === u.uid || u.uid === me?.uid}
+            title={u.uid === me?.uid ? "You can't change your own admin access" : undefined}
+            className={`${actionBtn} hover:border-juow-accent`}
+          >
+            {u.isAdmin ? <ShieldMinus className="size-3.5" /> : <ShieldPlus className="size-3.5" />}
+            {u.isAdmin ? 'Revoke admin' : 'Make admin'}
+          </button>
+          {!fallbackReason && (
+            <button
+              type="button"
+              onClick={() => toggleDisabled(u)}
+              disabled={busyUid === u.uid || u.uid === me?.uid}
+              title={u.uid === me?.uid ? "You can't disable your own account" : undefined}
+              className={`${actionBtn} hover:border-destructive hover:text-destructive`}
+            >
+              {busyUid === u.uid ? <Loader2 className="size-3.5 animate-spin" /> : u.disabled ? <ShieldCheck className="size-3.5" /> : <ShieldBan className="size-3.5" />}
+              {u.disabled ? 'Re-enable' : 'Disable'}
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div>
       <div className="mb-6 flex items-center gap-2.5">
@@ -129,76 +223,30 @@ export default function AdminUsers() {
         </p>
       )}
 
-      {users && users.length > 0 && (
-        <div className="relative mb-4 max-w-sm">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or email" className="pl-8" />
-          {nextPageToken && q && (
-            <p className="mt-1 text-xs text-muted-foreground">Searching the accounts loaded so far - use “Load more” to include the rest.</p>
-          )}
-        </div>
-      )}
-
       {users === null && !error ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : users?.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No accounts yet.</p>
       ) : users ? (
         <>
-          {visibleUsers.length === 0 && <p className="mb-3 text-sm text-muted-foreground">No accounts match that search.</p>}
-          <ul className="divide-y divide-border rounded-[2px] border border-border bg-muted/20">
-            {visibleUsers.map((u) => (
-              <li key={u.uid} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">{u.displayName || u.email || u.uid}</p>
-                  <p className="truncate text-xs text-muted-foreground">{u.email}</p>
-                </div>
-                <div className="text-right text-xs text-muted-foreground">
-                  <p>Joined {fmtDate(u.createdAt)}</p>
-                  <p>Last seen {fmtDate(u.lastSignInAt)}</p>
-                </div>
-                {u.uid === me?.uid && (
-                  <span className="rounded-[2px] bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">You</span>
-                )}
-                {u.isAdmin && (
-                  <span className="rounded-[2px] bg-juow-accent/15 px-2 py-0.5 text-xs font-medium text-[#8a6d00] dark:text-juow-accent">
-                    Admin
-                  </span>
-                )}
-                {u.disabled && (
-                  <span className="rounded-[2px] bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-                    Disabled
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => toggleAdmin(u)}
-                  disabled={busyUid === u.uid || u.uid === me?.uid}
-                  title={u.uid === me?.uid ? "You can't change your own admin access" : undefined}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-juow-accent disabled:opacity-40"
-                >
-                  {u.isAdmin ? <ShieldMinus className="size-3.5" /> : <ShieldPlus className="size-3.5" />}
-                  {u.isAdmin ? 'Revoke admin' : 'Make admin'}
-                </button>
-                {!fallbackReason && <button
-                  type="button"
-                  onClick={() => toggleDisabled(u)}
-                  disabled={busyUid === u.uid || u.uid === me?.uid}
-                  title={u.uid === me?.uid ? "You can't disable your own account" : undefined}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-destructive hover:text-destructive disabled:opacity-40"
-                >
-                  {busyUid === u.uid ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : u.disabled ? (
-                    <ShieldCheck className="size-3.5" />
-                  ) : (
-                    <ShieldBan className="size-3.5" />
-                  )}
-                  {u.disabled ? 'Re-enable' : 'Disable'}
-                </button>}
-              </li>
-            ))}
-          </ul>
+          <Toolbar query={q} onQuery={setQ} placeholder="Name, email or uid" canClear={q !== '' || role !== 'all'} onClear={() => { setQ(''); setRole('all'); }}>
+            <FilterSelect
+              label="Show"
+              value={role}
+              onChange={setRole}
+              options={[['all', 'Everyone'], ['admin', 'Admins'], ['disabled', 'Disabled'], ['verified', 'Email verified'], ['unverified', 'Email not verified']]}
+            />
+          </Toolbar>
+          {nextPageToken && q && (
+            <p className="mb-2 text-xs text-muted-foreground">Searching the accounts loaded so far - use “Load more” to include the rest.</p>
+          )}
+          <DataTable
+            columns={columns}
+            rows={pageRows}
+            rowKey={(u) => u.uid}
+            sort={sort}
+            onSort={(key) => setSort((s0) => (s0.key === key ? { key, dir: s0.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'name' ? 'asc' : 'desc' }))}
+            empty={users.length === 0 ? 'No accounts yet.' : 'No accounts match these filters.'}
+          />
+          <Pagination page={page} pageCount={pageCount} onChange={setPage} pageSize={pageSize} total={visibleUsers.length} onPageSize={setPageSize} />
 
           {nextPageToken && (
             <button

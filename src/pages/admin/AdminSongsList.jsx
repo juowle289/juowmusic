@@ -1,116 +1,111 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AudioLines, ExternalLink, Eye, EyeOff, ImageOff, Lock, Music4, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
-import { Copy as CopyIcon } from 'lucide-react';
+import { ArrowLeftRight, AudioLines, Copy, ExternalLink, Eye, EyeOff, ImageOff, Lock, Music4, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { playableTracks } from '@/data/playableTracks';
-import { songsAdmin } from '@/lib/adminData';
-import { Input } from '@/components/ui/input';
+import { readAdminIndex, songsAdmin } from '@/lib/adminData';
+import DataTable from '@/components/admin/DataTable';
 import Pagination from '@/components/admin/Pagination';
 import BulkBar from '@/components/admin/BulkBar';
 import StatusBadge from '@/components/admin/StatusBadge';
-import { cn } from '@/lib/utils';
+import Toolbar, { FilterSelect } from '@/components/admin/Toolbar';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
+import { cn } from '@/lib/utils';
 
-const PAGE_SIZE = 15;
-
-// The hand-written songs that ship with the app (src/data/lyrics/*.json).
-// They're shown here with a gold outline so the admin sees the whole
-// catalogue in one place, but they're read-only: edit their JSON files.
+// The hand-written songs that ship with the app (src/data/lyrics/*.json): shown
+// with a gold outline, read-only - edit their JSON files instead.
 const BUILTIN_SONGS = playableTracks.map((t) => ({
   id: t.slug,
   songTitle: t.songTitle,
   artistName: t.artistName,
   coverSrc: t.coverSrc,
   audioSrc: t.audioSrc,
+  lyrics: '1',
+  artistSlug: '-',
   builtin: true,
 }));
 
-const FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'published', label: 'Published' },
-  { id: 'draft', label: 'Drafts' },
-  { id: 'incomplete', label: 'Missing cover/audio' },
-  { id: 'builtin', label: 'Built-in' },
-];
+const PAGE_SIZE_KEY = 'admin_page_size';
+const iconBtn = 'rounded-[3px] p-1.5 text-muted-foreground transition-colors hover:text-[#8a6d00] disabled:opacity-40 dark:hover:text-juow-accent';
 
-const SORTS = [
-  { id: 'updated', label: 'Recently updated' },
-  { id: 'title', label: 'Title A-Z' },
-  { id: 'views', label: 'Most viewed' },
-];
+const SORTERS = {
+  title: (a, b) => (a.songTitle || a.id).localeCompare(b.songTitle || b.id),
+  artist: (a, b) => (a.artistName || '').localeCompare(b.artistName || ''),
+  genre: (a, b) => (a.genre || '').localeCompare(b.genre || ''),
+  status: (a, b) => (a.status || 'published').localeCompare(b.status || 'published'),
+  views: (a, b) => (a.views ?? 0) - (b.views ?? 0),
+  updated: (a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0),
+};
 
 export default function AdminSongsList() {
   useDocumentTitle('Admin · Songs');
-  const [songs, setSongs] = useState(null);
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState('all');
-  const [sort, setSort] = useState('updated');
-  const [page, setPage] = useState(1);
   const navigate = useNavigate();
-  const [selected, setSelected] = useState([]); // ids ticked for a bulk action
+  const [songs, setSongs] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [error, setError] = useState('');
+  const [q, setQ] = useState('');
+  const [status, setStatus] = useState('all');
+  const [source, setSource] = useState('all');
+  const [issue, setIssue] = useState('all');
+  const [sort, setSort] = useState({ key: 'updated', dir: 'desc' });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(() => Number(localStorage.getItem(PAGE_SIZE_KEY)) || 25);
+  const [selected, setSelected] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [busyId, setBusyId] = useState(null);
-  const [error, setError] = useState('');
-  const [loadError, setLoadError] = useState('');
 
-  function refresh() {
+  function load() {
     setLoadError('');
-    songsAdmin
-      .list()
-      .then(setSongs)
+    readAdminIndex()
+      .then((d) => setSongs(d.songs))
       .catch((err) => {
-        // Previously a failed load (rules, offline...) showed "No songs yet",
-        // which looked like data loss.
         setLoadError(err.message || 'Could not load songs.');
         setSongs((prev) => prev ?? []);
       });
   }
-  useEffect(refresh, []);
+  useEffect(load, []);
+
+  const filtersActive = q !== '' || status !== 'all' || source !== 'all' || issue !== 'all';
+  function clearFilters() {
+    setQ('');
+    setStatus('all');
+    setSource('all');
+    setIssue('all');
+  }
 
   const filtered = useMemo(() => {
     if (!songs) return [];
     const query = q.trim().toLowerCase();
     const list = [...songs, ...BUILTIN_SONGS].filter((s) => {
-      if (filter === 'builtin') return Boolean(s.builtin);
-      if (query) {
-        const hay = `${s.songTitle ?? ''} ${s.artistName ?? ''} ${s.id}`.toLowerCase();
-        if (!hay.includes(query)) return false;
-      }
-      if (filter === 'published') return s.status !== 'draft';
-      if (filter === 'draft') return !s.builtin && s.status === 'draft';
-      if (filter === 'incomplete') return !s.coverSrc || !s.audioSrc;
+      if (source === 'editable' && s.builtin) return false;
+      if (source === 'builtin' && !s.builtin) return false;
+      if (status === 'published' && (s.builtin ? false : s.status === 'draft')) return false;
+      if (status === 'draft' && (s.builtin || s.status !== 'draft')) return false;
+      if (issue === 'nocover' && s.coverSrc) return false;
+      if (issue === 'noaudio' && s.audioSrc) return false;
+      if (issue === 'nolyrics' && s.lyrics) return false;
+      if (issue === 'nolink' && s.artistSlug) return false;
+      if (query && !`${s.songTitle ?? ''} ${s.artistName ?? ''} ${s.id}`.toLowerCase().includes(query)) return false;
       return true;
     });
-    if (sort === 'title') list.sort((a, b) => (a.songTitle || a.id).localeCompare(b.songTitle || b.id));
-    if (sort === 'views') list.sort((a, b) => (b.views ?? 0) - (a.views ?? 0));
+    const cmp = SORTERS[sort.key];
+    list.sort((a, b) => (sort.dir === 'asc' ? cmp(a, b) : cmp(b, a)));
     return list;
-  }, [songs, q, filter, sort]);
+  }, [songs, q, status, source, issue, sort]);
 
-  // Reset to page 1 whenever the filters (or the underlying data) change, so
-  // paging never gets stuck past the end of a shorter result set.
-  useEffect(() => setSelected([]), [q, filter]);
-  useEffect(() => setPage(1), [q, filter, sort, songs]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  useEffect(() => setSelected([]), [q, status, source, issue]);
+  useEffect(() => setPage(1), [q, status, source, issue, sort, pageSize, songs]);
 
-  async function handleDelete(id, title) {
-    if (!window.confirm(`Delete "${title}"? This can't be undone.`)) return;
-    setError('');
-    setBusyId(id);
-    try {
-      await songsAdmin.remove(id);
-      setSongs((prev) => prev.filter((s) => s.id !== id));
-    } catch (err) {
-      setError(err.message || 'Could not delete this song.');
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const pageIds = pageRows.filter((r) => !r.builtin).map((r) => r.id);
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+  const someOnPage = pageIds.some((id) => selected.includes(id));
+  const matchingIds = filtered.filter((r) => !r.builtin).map((r) => r.id);
 
-  const selectable = pageItems.filter((i) => !i.builtin).map((i) => i.id);
-  const allSelected = selectable.length > 0 && selectable.every((id) => selected.includes(id));
-  const toggleOne = (id) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  const toggleAll = () => setSelected(allSelected ? selected.filter((id) => !selectable.includes(id)) : [...new Set([...selected, ...selectable])]);
+  const toggleSort = (key) =>
+    setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'title' || key === 'artist' || key === 'genre' ? 'asc' : 'desc' }));
+  const toggleRow = (id) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleAll = () => setSelected((prev) => (allOnPage ? prev.filter((id) => !pageIds.includes(id)) : [...new Set([...prev, ...pageIds])]));
 
   async function runBulk(action) {
     if (selected.length === 0) return;
@@ -122,9 +117,9 @@ export default function AdminSongsList() {
         await songsAdmin.bulkRemove(selected);
         setSongs((prev) => prev.filter((x) => !selected.includes(x.id)));
       } else {
-        const status = action === 'publish' ? 'published' : 'draft';
-        await songsAdmin.bulkSetStatus(selected, status);
-        setSongs((prev) => prev.map((x) => (selected.includes(x.id) ? { ...x, status } : x)));
+        const next = action === 'publish' ? 'published' : 'draft';
+        await songsAdmin.bulkSetStatus(selected, next);
+        setSongs((prev) => prev.map((x) => (selected.includes(x.id) ? { ...x, status: next } : x)));
       }
       setSelected([]);
     } catch (err) {
@@ -134,25 +129,27 @@ export default function AdminSongsList() {
     }
   }
 
-  async function handleDuplicate(id) {
+  async function handleDelete(s) {
+    if (!window.confirm(`Delete "${s.songTitle || s.id}"? This can't be undone.`)) return;
     setError('');
-    setBusyId(id);
+    setBusyId(s.id);
     try {
-      const newId = await songsAdmin.duplicate(id);
-      navigate(`/admin/songs/${newId}`);
+      await songsAdmin.remove(s.id);
+      setSongs((prev) => prev.filter((x) => x.id !== s.id));
     } catch (err) {
-      setError(err.message || 'Could not duplicate this song.');
+      setError(err.message || 'Could not delete this song.');
+    } finally {
       setBusyId(null);
     }
   }
 
-  async function toggleStatus(song) {
-    const next = song.status === 'draft' ? 'published' : 'draft';
+  async function toggleStatus(s) {
+    const next = s.status === 'draft' ? 'published' : 'draft';
     setError('');
-    setBusyId(song.id);
+    setBusyId(s.id);
     try {
-      await songsAdmin.update(song.id, { status: next });
-      setSongs((prev) => prev.map((s) => (s.id === song.id ? { ...s, status: next } : s)));
+      await songsAdmin.update(s.id, { status: next });
+      setSongs((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: next } : x)));
     } catch (err) {
       setError(err.message || 'Could not change this song’s status.');
     } finally {
@@ -160,11 +157,119 @@ export default function AdminSongsList() {
     }
   }
 
+  async function handleDuplicate(s) {
+    setError('');
+    setBusyId(s.id);
+    try {
+      navigate(`/admin/songs/${await songsAdmin.duplicate(s.id)}`);
+    } catch (err) {
+      setError(err.message || 'Could not duplicate this song.');
+      setBusyId(null);
+    }
+  }
+
+  const columns = [
+    {
+      id: 'title',
+      label: 'Song',
+      sortable: true,
+      cell: (s) => (
+        <div className="flex items-center gap-3">
+          {s.coverSrc ? (
+            <img src={s.coverSrc} alt="" loading="lazy" className="size-9 shrink-0 rounded object-cover" />
+          ) : (
+            <div className="grid size-9 shrink-0 place-items-center rounded bg-muted">
+              <Music4 className="size-4 text-muted-foreground" />
+            </div>
+          )}
+          <div className="min-w-0">
+            {s.builtin ? (
+              <p className="truncate font-medium text-foreground">{s.songTitle}</p>
+            ) : (
+              <Link to={`/admin/songs/${s.id}`} className="block truncate font-medium text-foreground hover:underline">
+                {s.songTitle || s.id}
+              </Link>
+            )}
+            <p className="flex items-center gap-2 truncate text-xs text-muted-foreground">
+              <span className="truncate">/lyrics/{s.id}</span>
+              {!s.builtin && !s.coverSrc && (
+                <span className="inline-flex items-center gap-0.5 text-destructive" title="No cover art"><ImageOff className="size-3" /> cover</span>
+              )}
+              {!s.builtin && !s.audioSrc && (
+                <span className="inline-flex items-center gap-0.5 text-destructive" title="No audio"><AudioLines className="size-3" /> audio</span>
+              )}
+            </p>
+          </div>
+        </div>
+      ),
+    },
+    { id: 'artist', label: 'Artist', sortable: true, cell: (s) => <span className="text-foreground">{s.artistName || '—'}</span> },
+    { id: 'genre', label: 'Genre', sortable: true, className: 'hidden lg:table-cell', cell: (s) => <span className="text-muted-foreground">{s.genre || '—'}</span> },
+    {
+      id: 'status',
+      label: 'Status',
+      sortable: true,
+      cell: (s) =>
+        s.builtin ? (
+          <span className="rounded-[2px] bg-juow-accent/15 px-2 py-0.5 text-[11px] font-medium text-[#8a6d00] dark:text-juow-accent">Built-in</span>
+        ) : (
+          <StatusBadge status={s.status} />
+        ),
+    },
+    { id: 'views', label: 'Views', sortable: true, align: 'right', cell: (s) => <span className="tabular-nums text-muted-foreground">{s.builtin ? '—' : (s.views ?? 0).toLocaleString()}</span> },
+    {
+      id: 'updated',
+      label: 'Updated',
+      sortable: true,
+      className: 'hidden md:table-cell',
+      cell: (s) =>
+        s.updatedAt ? (
+          <span className="whitespace-nowrap text-xs text-muted-foreground" title={new Date(s.updatedAt).toLocaleString()}>
+            {new Date(s.updatedAt).toLocaleDateString()}
+          </span>
+        ) : (
+          <span className="text-muted-foreground/50">—</span>
+        ),
+    },
+    {
+      id: 'actions',
+      label: '',
+      align: 'right',
+      cell: (s) => (
+        <div className="flex items-center justify-end">
+          <Link to={`/lyrics/${s.id}${s.status === 'draft' ? '?preview=1' : ''}`} target="_blank" rel="noreferrer" className={iconBtn} aria-label="View on site" title={s.status === 'draft' ? 'Preview draft' : 'View on site'}>
+            <ExternalLink className="size-4" />
+          </Link>
+          {s.builtin ? (
+            <span className="p-1.5 text-muted-foreground/60" title="Built-in song - edit src/data/lyrics/" aria-label="Read-only">
+              <Lock className="size-4" />
+            </span>
+          ) : (
+            <>
+              <button type="button" onClick={() => toggleStatus(s)} disabled={busyId === s.id} className={iconBtn} aria-label={s.status === 'draft' ? 'Publish' : 'Unpublish'} title={s.status === 'draft' ? 'Publish' : 'Move back to draft'}>
+                {s.status === 'draft' ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+              </button>
+              <button type="button" onClick={() => handleDuplicate(s)} disabled={busyId === s.id} className={iconBtn} aria-label="Duplicate" title="Duplicate as a draft">
+                <Copy className="size-4" />
+              </button>
+              <Link to={`/admin/songs/${s.id}`} className={iconBtn} aria-label="Edit">
+                <Pencil className="size-4" />
+              </Link>
+              <button type="button" onClick={() => handleDelete(s)} disabled={busyId === s.id} className={cn(iconBtn, 'hover:!text-destructive')} aria-label="Delete">
+                <Trash2 className="size-4" />
+              </button>
+            </>
+          )}
+        </div>
+      ),
+    },
+  ];
+
   const draftCount = (songs ?? []).filter((s) => s.status === 'draft').length;
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-[family-name:var(--font-anton)] text-2xl font-bold text-foreground">Songs</h1>
           {songs && (
@@ -174,61 +279,38 @@ export default function AdminSongsList() {
             </p>
           )}
         </div>
-        <Link
-          to="/admin/songs/new"
-          className="inline-flex items-center gap-1.5 rounded-[2px] border border-juow-accent px-4 py-2 text-sm font-medium text-[#8a6d00] transition-colors hover:bg-juow-accent hover:text-black dark:text-juow-accent"
-        >
+        <Link to="/admin/songs/new" className="inline-flex items-center gap-1.5 rounded-[3px] border border-juow-accent px-4 py-2 text-sm font-medium text-[#8a6d00] transition-colors hover:bg-juow-accent hover:text-black dark:text-juow-accent">
           <Plus className="size-4" /> New song
         </Link>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-sm">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search by title, artist or slug"
-            className="pl-8"
-          />
-        </div>
-        <select
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-          aria-label="Sort songs"
-          className="h-8 rounded-[2px] border border-input bg-transparent px-2.5 text-sm text-foreground outline-none"
-        >
-          {SORTS.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-      </div>
+      <Toolbar
+        query={q}
+        onQuery={setQ}
+        placeholder="Title, artist or slug"
+        canClear={filtersActive}
+        onClear={clearFilters}
+        actions={
+          <Link to="/admin/data?type=songs" className="inline-flex h-8 items-center gap-1.5 rounded-[3px] border border-border px-3 text-xs font-medium text-foreground hover:border-juow-accent">
+            <ArrowLeftRight className="size-3.5" /> Import / Export
+          </Link>
+        }
+      >
+        <FilterSelect label="Status" value={status} onChange={setStatus} options={[['all', 'All'], ['published', 'Published'], ['draft', 'Draft']]} />
+        <FilterSelect label="Source" value={source} onChange={setSource} options={[['all', 'All'], ['editable', 'Editable'], ['builtin', 'Built-in']]} />
+        <FilterSelect
+          label="Issues"
+          value={issue}
+          onChange={setIssue}
+          options={[['all', 'Any'], ['nocover', 'Missing cover'], ['noaudio', 'Missing audio'], ['nolyrics', 'Missing lyrics'], ['nolink', 'No artist page linked']]}
+        />
+      </Toolbar>
 
-      <div className="mb-4 flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => setFilter(f.id)}
-            className={cn(
-              'rounded-[2px] border px-3 py-1 text-xs font-medium transition-colors',
-              filter === f.id
-                ? 'border-juow-accent bg-juow-accent/15 text-[#8a6d00] dark:text-juow-accent'
-                : 'border-border text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {error && <p className="mb-4 text-sm text-destructive">{error}</p>}
+      {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
       {loadError && (
-        <p className="mb-4 flex flex-wrap items-center gap-3 text-sm text-destructive">
+        <p className="mb-3 flex flex-wrap items-center gap-3 text-sm text-destructive">
           {loadError}
-          <button type="button" onClick={refresh} className="inline-flex items-center gap-1 underline underline-offset-4">
+          <button type="button" onClick={load} className="inline-flex items-center gap-1 underline underline-offset-4">
             <RefreshCw className="size-3.5" /> Retry
           </button>
         </p>
@@ -236,140 +318,38 @@ export default function AdminSongsList() {
 
       {songs === null ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : filtered.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {songs.length === 0
-            ? loadError
-              ? 'Songs could not be loaded.'
-              : 'No songs yet - add your first one above.'
-            : 'No songs match these filters.'}
-        </p>
       ) : (
         <>
-          <BulkBar
-            selectableCount={selectable.length}
-            selectedCount={selected.length}
-            allSelected={allSelected}
+          <DataTable
+            columns={columns}
+            rows={pageRows}
+            rowKey={(r) => r.id}
+            sort={sort}
+            onSort={toggleSort}
+            selectable
+            isSelectable={(r) => !r.builtin}
+            selectedIds={selected}
+            onToggleRow={toggleRow}
+            allSelected={allOnPage}
+            someSelected={someOnPage}
             onToggleAll={toggleAll}
-            onClear={() => setSelected([])}
-            onPublish={() => runBulk('publish')}
-            onDraft={() => runBulk('draft')}
-            onDelete={() => runBulk('delete')}
-            busy={bulkBusy}
+            rowClassName={(r) => (r.builtin ? 'shadow-[inset_0_0_0_1px_var(--color-juow-accent)]' : '')}
+            empty={filtersActive ? 'No songs match these filters.' : loadError ? 'Songs could not be loaded.' : 'No songs yet - add your first one above.'}
           />
-          <ul className="divide-y divide-border rounded-lg border border-border bg-muted/20">
-            {pageItems.map((s) => (
-              <li
-                key={`${s.builtin ? 'b' : 'f'}:${s.id}`}
-                className={cn('flex items-center gap-3 px-4 py-3', s.builtin && 'ring-1 ring-inset ring-juow-accent')}
-              >
-                {!s.builtin && (
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(s.id)}
-                    onChange={() => toggleOne(s.id)}
-                    aria-label={`Select ${s.songTitle || s.id}`}
-                    className="size-4 shrink-0 accent-[#feec93]"
-                  />
-                )}
-                {s.coverSrc ? (
-                  <img src={s.coverSrc} alt="" className="size-10 shrink-0 rounded object-cover" />
-                ) : (
-                  <div className="grid size-10 shrink-0 place-items-center rounded bg-muted">
-                    <Music4 className="size-4 text-muted-foreground" />
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium text-foreground">{s.songTitle || s.id}</span>
-                    {s.builtin ? (
-                      <span className="shrink-0 rounded-[2px] bg-juow-accent/15 px-2 py-0.5 text-[11px] font-medium text-[#8a6d00] dark:text-juow-accent">
-                        Built-in
-                      </span>
-                    ) : (
-                      <StatusBadge status={s.status} />
-                    )}
-                  </p>
-                  <p className="flex flex-wrap items-center gap-x-2 truncate text-xs text-muted-foreground">
-                    <span className="truncate">{s.artistName}</span>
-                    <span className="text-muted-foreground/60">/lyrics/{s.id}</span>
-                    {!s.builtin && <span>{(s.views ?? 0).toLocaleString()} views</span>}
-                    {!s.coverSrc && (
-                      <span className="inline-flex items-center gap-0.5 text-destructive" title="No cover art">
-                        <ImageOff className="size-3" /> cover
-                      </span>
-                    )}
-                    {!s.audioSrc && (
-                      <span className="inline-flex items-center gap-0.5 text-destructive" title="No audio">
-                        <AudioLines className="size-3" /> audio
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <Link
-                  to={`/lyrics/${s.id}${s.status === 'draft' ? '?preview=1' : ''}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-[#8a6d00] dark:hover:text-juow-accent"
-                  aria-label="View on site"
-                  title={s.status === 'draft' ? 'Preview draft' : 'View on site'}
-                >
-                  <ExternalLink className="size-4" />
-                </Link>
-                {s.builtin ? (
-                  <span
-                    className="p-2 text-muted-foreground/60"
-                    title="Built-in song - edit src/data/lyrics/"
-                    aria-label="Read-only"
-                  >
-                    <Lock className="size-4" />
-                  </span>
-                ) : (
-                  <>
-                <button
-                  type="button"
-                  onClick={() => toggleStatus(s)}
-                  disabled={busyId === s.id}
-                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-[#8a6d00] disabled:opacity-40 dark:hover:text-juow-accent"
-                  aria-label={s.status === 'draft' ? 'Publish' : 'Unpublish'}
-                  title={s.status === 'draft' ? 'Publish' : 'Move back to draft'}
-                >
-                  {s.status === 'draft' ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDuplicate(s.id)}
-                  disabled={busyId === s.id}
-                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-[#8a6d00] disabled:opacity-40 dark:hover:text-juow-accent"
-                  aria-label="Duplicate"
-                  title="Duplicate as a draft"
-                >
-                  <CopyIcon className="size-4" />
-                </button>
-                <Link
-                  to={`/admin/songs/${s.id}`}
-                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-[#8a6d00] dark:hover:text-juow-accent"
-                  aria-label="Edit"
-                >
-                  <Pencil className="size-4" />
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(s.id, s.songTitle || s.id)}
-                  disabled={busyId === s.id}
-                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-destructive disabled:opacity-40"
-                  aria-label="Delete"
-                >
-                  <Trash2 className="size-4" />
-                </button>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-          <Pagination page={page} pageCount={pageCount} onChange={setPage} />
+          <Pagination page={page} pageCount={pageCount} onChange={setPage} pageSize={pageSize} total={filtered.length} onPageSize={(n) => { localStorage.setItem(PAGE_SIZE_KEY, String(n)); setPageSize(n); }} />
         </>
       )}
+
+      <BulkBar
+        selectedCount={selected.length}
+        matchingCount={matchingIds.length}
+        onSelectAllMatching={() => setSelected(matchingIds)}
+        onClear={() => setSelected([])}
+        onPublish={() => runBulk('publish')}
+        onDraft={() => runBulk('draft')}
+        onDelete={() => runBulk('delete')}
+        busy={bulkBusy}
+      />
     </div>
   );
 }

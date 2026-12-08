@@ -13,7 +13,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, auth } from '@/firebase';
-import { buildPublicIndex, usePublicSongsStore } from '@/lib/publicSongsCache';
+import { buildPublicIndexFrom, usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 
 /** Writes one entry to the admin audit log - who did what, to which
@@ -71,9 +71,86 @@ const isPublishedDoc = (data) => (data?.status ?? 'published') !== 'draft';
  * "Rebuild" button on the dashboard.
  */
 export async function rebuildPublicIndex() {
-  const index = await buildPublicIndex();
-  await setDoc(doc(db, 'meta', 'publicIndex'), { ...index, updatedAt: serverTimestamp() });
-  return { songs: index.songs.length, artists: index.artists.length };
+  const [songSnap, artistSnap] = await Promise.all([getDocs(collection(db, 'songs')), getDocs(collection(db, 'artists'))]);
+  const pub = buildPublicIndexFrom(songSnap, artistSnap);
+  const adm = buildAdminIndexFrom(songSnap, artistSnap);
+  await Promise.all([
+    setDoc(doc(db, 'meta', 'publicIndex'), { ...pub, updatedAt: serverTimestamp() }),
+    setDoc(doc(db, 'meta', 'adminIndex'), { ...adm, updatedAt: serverTimestamp() }),
+  ]);
+  return { songs: pub.songs.length, artists: pub.artists.length };
+}
+
+// ---- Admin list index ------------------------------------------------------
+//
+// The admin lists used to download every song/artist document (lyrics, Q&A,
+// bio... and all) just to draw a table row - fine for 20 items, painful for
+// 1,000. `meta/adminIndex` is ONE admin-only document with just the columns
+// the lists/dashboard need (drafts included), rebuilt together with the
+// public index after every save. The lists read it with a single request and
+// then search / filter / sort / paginate in memory.
+
+const ms = (ts) => (ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0);
+
+function songSummary(id, x) {
+  return {
+    id,
+    songTitle: x.songTitle || '',
+    artistName: x.artistName || '',
+    artistSlug: x.artistSlug || '',
+    genre: x.genre || '',
+    coverSrc: x.coverSrc || '',
+    audioSrc: x.audioSrc ? '1' : '',
+    views: typeof x.views === 'number' ? x.views : 0,
+    status: x.status === 'draft' ? 'draft' : 'published',
+    updatedAt: typeof x.updatedAt === 'number' ? x.updatedAt : ms(x.updatedAt),
+    createdAt: typeof x.createdAt === 'number' ? x.createdAt : ms(x.createdAt),
+    // Flags (not the content itself) for the dashboard's content-health checks.
+    lyrics: String(x.lyrics ?? '').trim() ? '1' : '',
+    description: String(x.description ?? '').trim() ? '1' : '',
+    lineTimestamps: x.lineTimestamps?.length ? [1] : [],
+  };
+}
+
+function artistSummary(id, x) {
+  return {
+    id,
+    displayName: x.displayName || '',
+    genre: x.genre || '',
+    country: x.country || '',
+    countryFlag: x.countryFlag || '',
+    avatarImg: x.avatarImg || '',
+    status: x.status === 'draft' ? 'draft' : 'published',
+    updatedAt: typeof x.updatedAt === 'number' ? x.updatedAt : ms(x.updatedAt),
+    createdAt: typeof x.createdAt === 'number' ? x.createdAt : ms(x.createdAt),
+    bio: x.bio?.length ? [1] : [],
+    links: x.links?.length ?? 0,
+  };
+}
+
+function buildAdminIndexFrom(songSnap, artistSnap) {
+  return {
+    songs: songSnap.docs.map((d) => songSummary(d.id, d.data())),
+    artists: artistSnap.docs.map((d) => artistSummary(d.id, d.data())),
+  };
+}
+
+/** { songs, artists } summaries for the admin tables (drafts included).
+ * One document read; if the index doesn't exist yet it falls back to reading
+ * the collections once and writes the index for next time. */
+export async function readAdminIndex() {
+  try {
+    const snap = await getDoc(doc(db, 'meta', 'adminIndex'));
+    if (snap.exists()) {
+      const d = snap.data();
+      return { songs: d.songs ?? [], artists: d.artists ?? [] };
+    }
+  } catch {
+    // unreadable (rules not published yet) - fall through to the full read
+  }
+  const [songSnap, artistSnap] = await Promise.all([getDocs(collection(db, 'songs')), getDocs(collection(db, 'artists'))]);
+  rebuildPublicIndex().catch(() => {});
+  return buildAdminIndexFrom(songSnap, artistSnap);
 }
 
 // ---- Payload hygiene -------------------------------------------------------
@@ -401,4 +478,45 @@ export async function exportBackup() {
       JSON.parse(JSON.stringify(item, (_k, v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v))),
     );
   return { exportedAt: new Date().toISOString(), songs: clean(songs), artists: clean(artists), countries: clean(countries) };
+}
+
+// ---- Bulk import ------------------------------------------------------------
+
+/**
+ * Writes a validated import plan (see lib/adminImport.js): `create` rows become
+ * new docs (views start at 0), `update` rows are merged into the existing doc
+ * (only the fields present in the file; views/createdAt untouched). 400 writes
+ * per batch, a single audit entry and a single index rebuild for the lot.
+ *
+ * @param {'songs'|'artists'} kind
+ * @param {{action: 'create'|'update', slug: string, data: object}[]} plan
+ * @param {(done: number, total: number) => void} [onProgress]
+ */
+export async function commitImport(kind, plan, onProgress) {
+  const todo = plan.filter((p) => p.action === 'create' || p.action === 'update');
+  let done = 0;
+  for (let i = 0; i < todo.length; i += 400) {
+    const batch = writeBatch(db);
+    todo.slice(i, i + 400).forEach((p) => {
+      const ref = doc(db, kind, p.slug);
+      if (p.action === 'create') {
+        batch.set(ref, {
+          ...cleanPayload(p.data),
+          ...(kind === 'songs' ? { views: 0 } : {}),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(ref, { ...cleanPayload(p.data), updatedAt: serverTimestamp() }, { merge: true });
+      }
+    });
+    await batch.commit();
+    done += Math.min(400, todo.length - i);
+    onProgress?.(done, todo.length);
+  }
+  const created = todo.filter((p) => p.action === 'create').length;
+  const updated = todo.length - created;
+  logAuditEvent('create', kind, '(import)', `${created} new, ${updated} updated`, ['import']);
+  refreshPublicCaches();
+  return { created, updated };
 }

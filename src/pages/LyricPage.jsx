@@ -376,14 +376,17 @@ export default function LyricPage() {
       </nav>
 
       {/* Lyrics + About + Q&A + Comments: white background, black text (matches original main{background:#fff}) */}
+      {/* Gradient fade from the hero's bottom colour into the page surface, so the
+          hero and the body never meet on a hard horizontal edge. A full-width
+          sibling of <nav>/<main> (negative percentage margins inside the padded
+          <main> left strips of bare page colour at both screen edges). */}
+      <div
+        aria-hidden
+        className="pointer-events-none -mt-px h-16 w-full sm:h-24"
+        style={{ background: `linear-gradient(to bottom, ${heroBottomColor}, var(--detail-bg))` }}
+      />
+
       <main className="bg-detail px-[5%] pb-32 sm:px-[10%]">
-        {/* Gradient fade from the hero's bottom color into the page surface, so
-            the hero and the body never meet on a hard horizontal edge. */}
-        <div
-          aria-hidden
-          className="pointer-events-none -mx-[5%] -mt-px h-16 sm:-mx-[10%] sm:h-24"
-          style={{ background: `linear-gradient(to bottom, ${heroBottomColor}, var(--detail-bg))` }}
-        />
         <section
           id="lyrics"
           className="scroll-mt-24 flex flex-wrap justify-between gap-10 bg-detail py-8"

@@ -1,14 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, deleteDoc, doc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { ExternalLink, Loader2, Power, Radio, Trash2 } from 'lucide-react';
 import { db } from '@/firebase';
+import DataTable from '@/components/admin/DataTable';
+import Pagination from '@/components/admin/Pagination';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 
 const STALE_MS = 30 * 60 * 1000; // a room nobody has touched for 30 minutes
 
 const toMs = (ts) => (ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0);
+
+/** Rooms created by `npm run seed:parties` (scripts/seed-mock-parties.js) - a
+ * developer helper that writes fake rooms ("Sunset Drive", "Neon Rain", "Paper
+ * Moon" with made-up hosts) to test the live-room bubbles. Not real users. */
+const isDemo = (p) => String(p.song?.slug ?? '').startsWith('mock-') || p.song?.artistName === 'Mock Artist';
 
 function statusOf(p) {
   if (p.ended) return 'ended';
@@ -29,6 +36,9 @@ export default function AdminParties() {
   const [parties, setParties] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
+  const [sort, setSort] = useState({ key: 'created', dir: 'desc' });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   function load() {
     setError('');
@@ -97,6 +107,117 @@ export default function AdminParties() {
   }
 
   const oldCount = (parties ?? []).filter((p) => statusOf(p) !== 'live').length;
+  const demoRooms = (parties ?? []).filter(isDemo);
+
+  async function clearDemo() {
+    if (!window.confirm(`Delete ${demoRooms.length} demo room${demoRooms.length === 1 ? '' : 's'} created by the seed script?`)) return;
+    setBusyId('bulk');
+    setError('');
+    try {
+      for (const p of demoRooms) await removeRoom(p.id);
+      setParties((prev) => prev.filter((x) => !isDemo(x)));
+    } catch (err) {
+      setError(err.message || 'Could not delete the demo rooms.');
+      load();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const sorted = useMemo(() => {
+    const rows = [...(parties ?? [])];
+    const val = {
+      room: (p) => p.song?.songTitle || '',
+      host: (p) => p.hostName || '',
+      status: (p) => statusOf(p),
+      created: (p) => toMs(p.createdAt),
+    }[sort.key];
+    rows.sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
+      return sort.dir === 'asc' ? c : -c;
+    });
+    return rows;
+  }, [parties, sort]);
+  useEffect(() => setPage(1), [sort, pageSize, parties]);
+  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const pageRows = sorted.slice((page - 1) * pageSize, page * pageSize);
+
+  const iconBtn = 'rounded-[3px] p-1.5 text-muted-foreground transition-colors hover:text-[#8a6d00] disabled:opacity-40 dark:hover:text-juow-accent';
+  const columns = [
+    {
+      id: 'room',
+      label: 'Room',
+      sortable: true,
+      cell: (p) => (
+        <div className="flex items-center gap-3">
+          {p.song?.coverSrc ? (
+            <img src={p.song.coverSrc} alt="" loading="lazy" className="size-9 shrink-0 rounded object-cover" />
+          ) : (
+            <div className="grid size-9 shrink-0 place-items-center rounded bg-muted">
+              <Radio className="size-4 text-muted-foreground" />
+            </div>
+          )}
+          <div className="min-w-0">
+            <p className="truncate font-medium text-foreground">{p.song?.songTitle || 'No song yet'}</p>
+            <p className="truncate font-mono text-[11px] text-muted-foreground">{p.id}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'host',
+      label: 'Host',
+      sortable: true,
+      cell: (p) => (
+        <span className="text-foreground">
+          {p.hostName || 'Host'} {!p.hostUid && <span className="text-xs text-muted-foreground">(guest)</span>}
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      label: 'Status',
+      sortable: true,
+      cell: (p) => {
+        const st = statusOf(p);
+        return (
+          <span className="inline-flex items-center gap-1.5">
+            <span className={cn('rounded-[2px] px-2 py-0.5 text-[11px] font-medium capitalize', BADGE[st])}>{st}</span>
+            {isDemo(p) && <span className="rounded-[2px] bg-violet-500/15 px-2 py-0.5 text-[11px] font-medium text-violet-500">Demo</span>}
+          </span>
+        );
+      },
+    },
+    {
+      id: 'created',
+      label: 'Created',
+      sortable: true,
+      className: 'hidden md:table-cell',
+      cell: (p) => <span className="whitespace-nowrap text-xs text-muted-foreground">{toMs(p.createdAt) ? new Date(toMs(p.createdAt)).toLocaleString() : '—'}</span>,
+    },
+    {
+      id: 'actions',
+      label: '',
+      align: 'right',
+      cell: (p) => (
+        <div className="flex items-center justify-end">
+          <Link to={`/party/${p.id}`} target="_blank" rel="noreferrer" className={iconBtn} aria-label="Open room" title="Open room">
+            <ExternalLink className="size-4" />
+          </Link>
+          {statusOf(p) !== 'ended' && (
+            <button type="button" onClick={() => endRoom(p)} disabled={busyId === p.id} className={iconBtn} aria-label="End room" title="End room">
+              <Power className="size-4" />
+            </button>
+          )}
+          <button type="button" onClick={() => deleteOne(p)} disabled={busyId === p.id} className={cn(iconBtn, 'hover:!text-destructive')} aria-label="Delete room" title="Delete room and chat">
+            <Trash2 className="size-4" />
+          </button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div>
@@ -117,64 +238,34 @@ export default function AdminParties() {
         )}
       </div>
 
+      {demoRooms.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-foreground">
+          <p className="min-w-0 flex-1">
+            <strong>{demoRooms.length} demo room{demoRooms.length === 1 ? '' : 's'}</strong> (marked “Demo”) were created by the developer script{' '}
+            <code>npm run seed:parties</code> to test the live-room bubbles - fake hosts and songs, not real listeners. Safe to delete.
+          </p>
+          <button type="button" onClick={clearDemo} disabled={busyId === 'bulk'} className="inline-flex items-center gap-1.5 rounded-[3px] border border-destructive/50 px-3 py-1.5 font-medium text-destructive hover:bg-destructive/10 disabled:opacity-40">
+            <Trash2 className="size-3.5" /> Delete demo rooms
+          </button>
+        </div>
+      )}
+
       {error && <p className="mb-4 text-sm text-destructive">{error}</p>}
 
       {parties === null ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : parties.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No listening parties yet.</p>
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border bg-muted/20">
-          {parties.map((p) => {
-            const status = statusOf(p);
-            return (
-              <li key={p.id} className="flex items-center gap-3 px-4 py-3">
-                {p.song?.coverSrc ? (
-                  <img src={p.song.coverSrc} alt="" className="size-10 shrink-0 rounded object-cover" />
-                ) : (
-                  <div className="grid size-10 shrink-0 place-items-center rounded bg-muted">
-                    <Radio className="size-4 text-muted-foreground" />
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium text-foreground">{p.song?.songTitle || 'No song yet'}</span>
-                    <span className={cn('shrink-0 rounded-[2px] px-2 py-0.5 text-[11px] font-medium capitalize', BADGE[status])}>{status}</span>
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    Host: {p.hostName || 'Host'}
-                    {p.hostUid ? '' : ' (guest)'} · created {toMs(p.createdAt) ? new Date(toMs(p.createdAt)).toLocaleString() : '-'} · <span className="font-mono">{p.id}</span>
-                  </p>
-                </div>
-                <Link to={`/party/${p.id}`} target="_blank" rel="noreferrer" className="rounded-[2px] p-2 text-muted-foreground hover:text-[#8a6d00] dark:hover:text-juow-accent" aria-label="Open room" title="Open room">
-                  <ExternalLink className="size-4" />
-                </Link>
-                {status !== 'ended' && (
-                  <button
-                    type="button"
-                    onClick={() => endRoom(p)}
-                    disabled={busyId === p.id}
-                    className="rounded-[2px] p-2 text-muted-foreground hover:text-[#8a6d00] disabled:opacity-40 dark:hover:text-juow-accent"
-                    aria-label="End room"
-                    title="End room"
-                  >
-                    <Power className="size-4" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => deleteOne(p)}
-                  disabled={busyId === p.id}
-                  className="rounded-[2px] p-2 text-muted-foreground hover:text-destructive disabled:opacity-40"
-                  aria-label="Delete room"
-                  title="Delete room and chat"
-                >
-                  <Trash2 className="size-4" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <DataTable
+            columns={columns}
+            rows={pageRows}
+            rowKey={(r) => r.id}
+            sort={sort}
+            onSort={(key) => setSort((s0) => (s0.key === key ? { key, dir: s0.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' }))}
+            empty="No listening parties yet."
+          />
+          <Pagination page={page} pageCount={pageCount} onChange={setPage} pageSize={pageSize} total={sorted.length} onPageSize={setPageSize} />
+        </>
       )}
     </div>
   );

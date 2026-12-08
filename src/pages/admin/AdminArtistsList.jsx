@@ -1,123 +1,127 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ExternalLink, Eye, EyeOff, Lock, Pencil, Plus, RefreshCw, Search, Trash2, Users } from 'lucide-react';
-import { Copy as CopyIcon } from 'lucide-react';
+import { ArrowLeftRight, Copy, ExternalLink, Eye, EyeOff, Lock, Pencil, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
 import { ARTISTS_BY_SLUG } from '@/data/artists';
-import { artistsAdmin, songsAdmin, songsForArtist } from '@/lib/adminData';
-import { Input } from '@/components/ui/input';
+import { artistsAdmin, readAdminIndex, songsForArtist } from '@/lib/adminData';
+import DataTable from '@/components/admin/DataTable';
 import Pagination from '@/components/admin/Pagination';
 import BulkBar from '@/components/admin/BulkBar';
 import StatusBadge from '@/components/admin/StatusBadge';
-import { cn } from '@/lib/utils';
+import Toolbar, { FilterSelect } from '@/components/admin/Toolbar';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
+import { cn } from '@/lib/utils';
 
-const PAGE_SIZE = 15;
-
-// The hand-written artist pages that ship with the app (src/data/artists/*.json),
-// shown with a gold outline and read-only - edit their JSON files.
+// Hand-written artist pages (src/data/artists/*.json): gold outline, read-only.
 const BUILTIN_ARTISTS = Object.values(ARTISTS_BY_SLUG).map((a) => ({
   id: a.slug,
   displayName: a.displayName,
   avatarImg: a.avatarImg,
   genre: a.genre,
+  country: a.countryName || '',
+  countryFlag: a.countryFlag || '',
   builtin: true,
 }));
 
-const FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'published', label: 'Published' },
-  { id: 'draft', label: 'Drafts' },
-  { id: 'builtin', label: 'Built-in' },
-];
+const PAGE_SIZE_KEY = 'admin_page_size';
+const iconBtn = 'rounded-[3px] p-1.5 text-muted-foreground transition-colors hover:text-[#8a6d00] disabled:opacity-40 dark:hover:text-juow-accent';
+
+const SORTERS = {
+  name: (a, b) => (a.displayName || a.id).localeCompare(b.displayName || b.id),
+  genre: (a, b) => (a.genre || '').localeCompare(b.genre || ''),
+  country: (a, b) => (a.country || '').localeCompare(b.country || ''),
+  songs: (a, b) => (a._songs ?? 0) - (b._songs ?? 0),
+  status: (a, b) => (a.status || 'published').localeCompare(b.status || 'published'),
+  updated: (a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0),
+};
 
 export default function AdminArtistsList() {
   useDocumentTitle('Admin · Artists');
-  const [artists, setArtists] = useState(null);
-  const [songCounts, setSongCounts] = useState({}); // artist slug -> number of songs
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState('all');
-  const [page, setPage] = useState(1);
   const navigate = useNavigate();
-  const [selected, setSelected] = useState([]); // ids ticked for a bulk action
+  const [artists, setArtists] = useState(null);
+  const [songCounts, setSongCounts] = useState({});
+  const [loadError, setLoadError] = useState('');
+  const [error, setError] = useState('');
+  const [q, setQ] = useState('');
+  const [status, setStatus] = useState('all');
+  const [source, setSource] = useState('all');
+  const [issue, setIssue] = useState('all');
+  const [sort, setSort] = useState({ key: 'updated', dir: 'desc' });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(() => Number(localStorage.getItem(PAGE_SIZE_KEY)) || 25);
+  const [selected, setSelected] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [busyId, setBusyId] = useState(null);
-  const [error, setError] = useState('');
-  const [loadError, setLoadError] = useState('');
 
-  function refresh() {
+  function load() {
     setLoadError('');
-    artistsAdmin
-      .list()
-      .then(setArtists)
-      .catch((err) => {
-        setLoadError(err.message || 'Could not load artists.');
-        setArtists((prev) => prev ?? []);
-      });
-    // One read of the songs collection gives a song count per artist.
-    songsAdmin
-      .list()
-      .then((songs) => {
+    readAdminIndex()
+      .then((d) => {
+        setArtists(d.artists);
+        // Songs per artist, matched by artistSlug or (older songs) exact name.
         const counts = {};
-        songs.forEach((s) => {
+        d.songs.forEach((s) => {
           const key = s.artistSlug || `name:${(s.artistName || '').toLowerCase()}`;
           counts[key] = (counts[key] ?? 0) + 1;
         });
         setSongCounts(counts);
       })
-      .catch(() => setSongCounts({}));
+      .catch((err) => {
+        setLoadError(err.message || 'Could not load artists.');
+        setArtists((prev) => prev ?? []);
+      });
   }
-  useEffect(refresh, []);
+  useEffect(load, []);
 
-  const countFor = (a) =>
-    (songCounts[a.id] ?? 0) + (a.displayName ? (songCounts[`name:${a.displayName.toLowerCase()}`] ?? 0) : 0);
+  const filtersActive = q !== '' || status !== 'all' || source !== 'all' || issue !== 'all';
+  const clearFilters = () => {
+    setQ('');
+    setStatus('all');
+    setSource('all');
+    setIssue('all');
+  };
 
   const filtered = useMemo(() => {
     if (!artists) return [];
     const query = q.trim().toLowerCase();
-    return [...artists, ...BUILTIN_ARTISTS].filter((a) => {
-      if (filter === 'builtin' && !a.builtin) return false;
+    const withCounts = [...artists, ...BUILTIN_ARTISTS].map((a) => ({
+      ...a,
+      _songs: a.builtin ? 0 : (songCounts[a.id] ?? 0) + (a.displayName ? (songCounts[`name:${a.displayName.toLowerCase()}`] ?? 0) : 0),
+    }));
+    const list = withCounts.filter((a) => {
+      if (source === 'editable' && a.builtin) return false;
+      if (source === 'builtin' && !a.builtin) return false;
+      if (status === 'published' && !a.builtin && a.status === 'draft') return false;
+      if (status === 'draft' && (a.builtin || a.status !== 'draft')) return false;
+      if (issue === 'noavatar' && a.avatarImg) return false;
+      if (issue === 'nogenre' && a.genre) return false;
+      if (issue === 'nocountry' && a.country && a.countryFlag) return false;
+      if (issue === 'nosongs' && (a.builtin || a._songs > 0)) return false;
       if (query && !`${a.displayName ?? ''} ${a.id}`.toLowerCase().includes(query)) return false;
-      if (filter === 'published') return a.status !== 'draft';
-      if (filter === 'draft') return !a.builtin && a.status === 'draft';
-      if (filter === 'builtin') return true;
       return true;
     });
-  }, [artists, q, filter]);
+    const cmp = SORTERS[sort.key];
+    list.sort((a, b) => (sort.dir === 'asc' ? cmp(a, b) : cmp(b, a)));
+    return list;
+  }, [artists, songCounts, q, status, source, issue, sort]);
 
-  useEffect(() => setSelected([]), [q, filter]);
-  useEffect(() => setPage(1), [q, filter, artists]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  useEffect(() => setSelected([]), [q, status, source, issue]);
+  useEffect(() => setPage(1), [q, status, source, issue, sort, pageSize, artists]);
 
-  async function handleDelete(artist) {
-    const name = artist.displayName || artist.id;
-    setError('');
-    setBusyId(artist.id);
-    try {
-      // Deleting an artist leaves their songs behind (they keep the plain
-      // artist name), so say how many are affected before asking.
-      const linked = await songsForArtist(artist.id, artist.displayName);
-      const warning = linked.length
-        ? `\n\n${linked.length} song${linked.length === 1 ? ' is' : 's are'} linked to this artist. They won't be deleted, but they'll lose their artist profile link.`
-        : '';
-      if (!window.confirm(`Delete "${name}"? This can't be undone.${warning}`)) return;
-      await artistsAdmin.remove(artist.id);
-      setArtists((prev) => prev.filter((a) => a.id !== artist.id));
-    } catch (err) {
-      setError(err.message || 'Could not delete this artist.');
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const pageIds = pageRows.filter((r) => !r.builtin).map((r) => r.id);
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+  const someOnPage = pageIds.some((id) => selected.includes(id));
+  const matchingIds = filtered.filter((r) => !r.builtin).map((r) => r.id);
 
-  const selectable = pageItems.filter((i) => !i.builtin).map((i) => i.id);
-  const allSelected = selectable.length > 0 && selectable.every((id) => selected.includes(id));
-  const toggleOne = (id) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  const toggleAll = () => setSelected(allSelected ? selected.filter((id) => !selectable.includes(id)) : [...new Set([...selected, ...selectable])]);
+  const toggleSort = (key) =>
+    setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: ['name', 'genre', 'country'].includes(key) ? 'asc' : 'desc' }));
+  const toggleRow = (id) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleAll = () => setSelected((prev) => (allOnPage ? prev.filter((id) => !pageIds.includes(id)) : [...new Set([...prev, ...pageIds])]));
 
   async function runBulk(action) {
     if (selected.length === 0) return;
-    if (action === 'delete' && !window.confirm(`Delete ${selected.length} artists? This can't be undone.`)) return;
+    if (action === 'delete' && !window.confirm(`Delete ${selected.length} artists? Their songs stay, but lose the artist page link.`)) return;
     setError('');
     setBulkBusy(true);
     try {
@@ -125,9 +129,9 @@ export default function AdminArtistsList() {
         await artistsAdmin.bulkRemove(selected);
         setArtists((prev) => prev.filter((x) => !selected.includes(x.id)));
       } else {
-        const status = action === 'publish' ? 'published' : 'draft';
-        await artistsAdmin.bulkSetStatus(selected, status);
-        setArtists((prev) => prev.map((x) => (selected.includes(x.id) ? { ...x, status } : x)));
+        const next = action === 'publish' ? 'published' : 'draft';
+        await artistsAdmin.bulkSetStatus(selected, next);
+        setArtists((prev) => prev.map((x) => (selected.includes(x.id) ? { ...x, status: next } : x)));
       }
       setSelected([]);
     } catch (err) {
@@ -137,25 +141,31 @@ export default function AdminArtistsList() {
     }
   }
 
-  async function handleDuplicate(id) {
+  async function handleDelete(a) {
     setError('');
-    setBusyId(id);
+    setBusyId(a.id);
     try {
-      const newId = await artistsAdmin.duplicate(id);
-      navigate(`/admin/artists/${newId}`);
+      const linked = await songsForArtist(a.id, a.displayName);
+      const warning = linked.length
+        ? `\n\n${linked.length} song${linked.length === 1 ? ' is' : 's are'} linked to this artist. They won't be deleted, but they'll lose their artist profile link.`
+        : '';
+      if (!window.confirm(`Delete "${a.displayName || a.id}"? This can't be undone.${warning}`)) return;
+      await artistsAdmin.remove(a.id);
+      setArtists((prev) => prev.filter((x) => x.id !== a.id));
     } catch (err) {
-      setError(err.message || 'Could not duplicate this artist.');
+      setError(err.message || 'Could not delete this artist.');
+    } finally {
       setBusyId(null);
     }
   }
 
-  async function toggleStatus(artist) {
-    const next = artist.status === 'draft' ? 'published' : 'draft';
+  async function toggleStatus(a) {
+    const next = a.status === 'draft' ? 'published' : 'draft';
     setError('');
-    setBusyId(artist.id);
+    setBusyId(a.id);
     try {
-      await artistsAdmin.update(artist.id, { status: next });
-      setArtists((prev) => prev.map((a) => (a.id === artist.id ? { ...a, status: next } : a)));
+      await artistsAdmin.update(a.id, { status: next });
+      setArtists((prev) => prev.map((x) => (x.id === a.id ? { ...x, status: next } : x)));
     } catch (err) {
       setError(err.message || 'Could not change this artist’s status.');
     } finally {
@@ -163,9 +173,120 @@ export default function AdminArtistsList() {
     }
   }
 
+  async function handleDuplicate(a) {
+    setError('');
+    setBusyId(a.id);
+    try {
+      navigate(`/admin/artists/${await artistsAdmin.duplicate(a.id)}`);
+    } catch (err) {
+      setError(err.message || 'Could not duplicate this artist.');
+      setBusyId(null);
+    }
+  }
+
+  const columns = [
+    {
+      id: 'name',
+      label: 'Artist',
+      sortable: true,
+      cell: (a) => (
+        <div className="flex items-center gap-3">
+          {a.avatarImg ? (
+            <img src={a.avatarImg} alt="" loading="lazy" className="size-9 shrink-0 rounded-full object-cover" />
+          ) : (
+            <div className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">
+              <Users className="size-4 text-muted-foreground" />
+            </div>
+          )}
+          <div className="min-w-0">
+            {a.builtin ? (
+              <p className="truncate font-medium text-foreground">{a.displayName}</p>
+            ) : (
+              <Link to={`/admin/artists/${a.id}`} className="block truncate font-medium text-foreground hover:underline">
+                {a.displayName || a.id}
+              </Link>
+            )}
+            <p className="truncate text-xs text-muted-foreground">/artist/{a.id}</p>
+          </div>
+        </div>
+      ),
+    },
+    { id: 'genre', label: 'Genre', sortable: true, cell: (a) => <span className="text-muted-foreground">{a.genre || '—'}</span> },
+    {
+      id: 'country',
+      label: 'Country',
+      sortable: true,
+      className: 'hidden md:table-cell',
+      cell: (a) => (
+        <span className="inline-flex items-center gap-2 text-muted-foreground">
+          {a.countryFlag && <img src={a.countryFlag} alt="" className="h-3.5 w-5 rounded-[1px] object-cover" />}
+          {a.country || '—'}
+        </span>
+      ),
+    },
+    { id: 'songs', label: 'Songs', sortable: true, align: 'right', cell: (a) => <span className="tabular-nums text-muted-foreground">{a.builtin ? '—' : a._songs}</span> },
+    {
+      id: 'status',
+      label: 'Status',
+      sortable: true,
+      cell: (a) =>
+        a.builtin ? (
+          <span className="rounded-[2px] bg-juow-accent/15 px-2 py-0.5 text-[11px] font-medium text-[#8a6d00] dark:text-juow-accent">Built-in</span>
+        ) : (
+          <StatusBadge status={a.status} />
+        ),
+    },
+    {
+      id: 'updated',
+      label: 'Updated',
+      sortable: true,
+      className: 'hidden md:table-cell',
+      cell: (a) =>
+        a.updatedAt ? (
+          <span className="whitespace-nowrap text-xs text-muted-foreground" title={new Date(a.updatedAt).toLocaleString()}>
+            {new Date(a.updatedAt).toLocaleDateString()}
+          </span>
+        ) : (
+          <span className="text-muted-foreground/50">—</span>
+        ),
+    },
+    {
+      id: 'actions',
+      label: '',
+      align: 'right',
+      cell: (a) => (
+        <div className="flex items-center justify-end">
+          <Link to={`/artist/${a.id}${a.status === 'draft' ? '?preview=1' : ''}`} target="_blank" rel="noreferrer" className={iconBtn} aria-label="View on site" title={a.status === 'draft' ? 'Preview draft' : 'View on site'}>
+            <ExternalLink className="size-4" />
+          </Link>
+          {a.builtin ? (
+            <span className="p-1.5 text-muted-foreground/60" title="Built-in artist - edit src/data/artists/" aria-label="Read-only">
+              <Lock className="size-4" />
+            </span>
+          ) : (
+            <>
+              <button type="button" onClick={() => toggleStatus(a)} disabled={busyId === a.id} className={iconBtn} aria-label={a.status === 'draft' ? 'Publish' : 'Unpublish'} title={a.status === 'draft' ? 'Publish' : 'Move back to draft'}>
+                {a.status === 'draft' ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+              </button>
+              <button type="button" onClick={() => handleDuplicate(a)} disabled={busyId === a.id} className={iconBtn} aria-label="Duplicate" title="Duplicate as a draft">
+                <Copy className="size-4" />
+              </button>
+              <Link to={`/admin/artists/${a.id}`} className={iconBtn} aria-label="Edit">
+                <Pencil className="size-4" />
+              </Link>
+              <button type="button" onClick={() => handleDelete(a)} disabled={busyId === a.id} className={cn(iconBtn, 'hover:!text-destructive')} aria-label="Delete">
+                <Trash2 className="size-4" />
+              </button>
+            </>
+          )}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-[family-name:var(--font-anton)] text-2xl font-bold text-foreground">Artists</h1>
           {artists && (
@@ -175,42 +296,38 @@ export default function AdminArtistsList() {
             </p>
           )}
         </div>
-        <Link
-          to="/admin/artists/new"
-          className="inline-flex items-center gap-1.5 rounded-[2px] border border-juow-accent px-4 py-2 text-sm font-medium text-[#8a6d00] transition-colors hover:bg-juow-accent hover:text-black dark:text-juow-accent"
-        >
+        <Link to="/admin/artists/new" className="inline-flex items-center gap-1.5 rounded-[3px] border border-juow-accent px-4 py-2 text-sm font-medium text-[#8a6d00] transition-colors hover:bg-juow-accent hover:text-black dark:text-juow-accent">
           <Plus className="size-4" /> New artist
         </Link>
       </div>
 
-      <div className="relative mb-4 max-w-sm">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or slug" className="pl-8" />
-      </div>
+      <Toolbar
+        query={q}
+        onQuery={setQ}
+        placeholder="Name or slug"
+        canClear={filtersActive}
+        onClear={clearFilters}
+        actions={
+          <Link to="/admin/data?type=artists" className="inline-flex h-8 items-center gap-1.5 rounded-[3px] border border-border px-3 text-xs font-medium text-foreground hover:border-juow-accent">
+            <ArrowLeftRight className="size-3.5" /> Import / Export
+          </Link>
+        }
+      >
+        <FilterSelect label="Status" value={status} onChange={setStatus} options={[['all', 'All'], ['published', 'Published'], ['draft', 'Draft']]} />
+        <FilterSelect label="Source" value={source} onChange={setSource} options={[['all', 'All'], ['editable', 'Editable'], ['builtin', 'Built-in']]} />
+        <FilterSelect
+          label="Issues"
+          value={issue}
+          onChange={setIssue}
+          options={[['all', 'Any'], ['noavatar', 'Missing avatar'], ['nogenre', 'Missing genre'], ['nocountry', 'Missing country / flag'], ['nosongs', 'No songs']]}
+        />
+      </Toolbar>
 
-      <div className="mb-4 flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => setFilter(f.id)}
-            className={cn(
-              'rounded-[2px] border px-3 py-1 text-xs font-medium transition-colors',
-              filter === f.id
-                ? 'border-juow-accent bg-juow-accent/15 text-[#8a6d00] dark:text-juow-accent'
-                : 'border-border text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {error && <p className="mb-4 text-sm text-destructive">{error}</p>}
+      {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
       {loadError && (
-        <p className="mb-4 flex flex-wrap items-center gap-3 text-sm text-destructive">
+        <p className="mb-3 flex flex-wrap items-center gap-3 text-sm text-destructive">
           {loadError}
-          <button type="button" onClick={refresh} className="inline-flex items-center gap-1 underline underline-offset-4">
+          <button type="button" onClick={load} className="inline-flex items-center gap-1 underline underline-offset-4">
             <RefreshCw className="size-3.5" /> Retry
           </button>
         </p>
@@ -218,134 +335,38 @@ export default function AdminArtistsList() {
 
       {artists === null ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : filtered.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {artists.length === 0
-            ? loadError
-              ? 'Artists could not be loaded.'
-              : 'No artists yet - add your first one above.'
-            : 'No artists match these filters.'}
-        </p>
       ) : (
         <>
-          <BulkBar
-            selectableCount={selectable.length}
-            selectedCount={selected.length}
-            allSelected={allSelected}
+          <DataTable
+            columns={columns}
+            rows={pageRows}
+            rowKey={(r) => r.id}
+            sort={sort}
+            onSort={toggleSort}
+            selectable
+            isSelectable={(r) => !r.builtin}
+            selectedIds={selected}
+            onToggleRow={toggleRow}
+            allSelected={allOnPage}
+            someSelected={someOnPage}
             onToggleAll={toggleAll}
-            onClear={() => setSelected([])}
-            onPublish={() => runBulk('publish')}
-            onDraft={() => runBulk('draft')}
-            onDelete={() => runBulk('delete')}
-            busy={bulkBusy}
+            rowClassName={(r) => (r.builtin ? 'shadow-[inset_0_0_0_1px_var(--color-juow-accent)]' : '')}
+            empty={filtersActive ? 'No artists match these filters.' : loadError ? 'Artists could not be loaded.' : 'No artists yet - add your first one above.'}
           />
-          <ul className="divide-y divide-border rounded-lg border border-border bg-muted/20">
-            {pageItems.map((a) => (
-              <li
-                key={`${a.builtin ? 'b' : 'f'}:${a.id}`}
-                className={cn('flex items-center gap-3 px-4 py-3', a.builtin && 'ring-1 ring-inset ring-juow-accent')}
-              >
-                {!a.builtin && (
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(a.id)}
-                    onChange={() => toggleOne(a.id)}
-                    aria-label={`Select ${a.displayName || a.id}`}
-                    className="size-4 shrink-0 accent-[#feec93]"
-                  />
-                )}
-                {a.avatarImg ? (
-                  <img src={a.avatarImg} alt="" className="size-10 shrink-0 rounded-full object-cover" />
-                ) : (
-                  <div className="grid size-10 shrink-0 place-items-center rounded-full bg-muted">
-                    <Users className="size-4 text-muted-foreground" />
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium text-foreground">{a.displayName || a.id}</span>
-                    {a.builtin ? (
-                      <span className="shrink-0 rounded-[2px] bg-juow-accent/15 px-2 py-0.5 text-[11px] font-medium text-[#8a6d00] dark:text-juow-accent">
-                        Built-in
-                      </span>
-                    ) : (
-                      <StatusBadge status={a.status} />
-                    )}
-                  </p>
-                  <p className="flex flex-wrap items-center gap-x-2 truncate text-xs text-muted-foreground">
-                    {a.genre && <span>{a.genre}</span>}
-                    <span className="text-muted-foreground/60">/artist/{a.id}</span>
-                    {!a.builtin && (
-                      <span>
-                        {countFor(a)} song{countFor(a) === 1 ? '' : 's'}
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <Link
-                  to={`/artist/${a.id}${a.status === 'draft' ? '?preview=1' : ''}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-[#8a6d00] dark:hover:text-juow-accent"
-                  aria-label="View on site"
-                  title={a.status === 'draft' ? 'Preview draft' : 'View on site'}
-                >
-                  <ExternalLink className="size-4" />
-                </Link>
-                {a.builtin ? (
-                  <span
-                    className="p-2 text-muted-foreground/60"
-                    title="Built-in artist - edit src/data/artists/"
-                    aria-label="Read-only"
-                  >
-                    <Lock className="size-4" />
-                  </span>
-                ) : (
-                  <>
-                <button
-                  type="button"
-                  onClick={() => toggleStatus(a)}
-                  disabled={busyId === a.id}
-                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-[#8a6d00] disabled:opacity-40 dark:hover:text-juow-accent"
-                  aria-label={a.status === 'draft' ? 'Publish' : 'Unpublish'}
-                  title={a.status === 'draft' ? 'Publish' : 'Move back to draft'}
-                >
-                  {a.status === 'draft' ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDuplicate(a.id)}
-                  disabled={busyId === a.id}
-                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-[#8a6d00] disabled:opacity-40 dark:hover:text-juow-accent"
-                  aria-label="Duplicate"
-                  title="Duplicate as a draft"
-                >
-                  <CopyIcon className="size-4" />
-                </button>
-                <Link
-                  to={`/admin/artists/${a.id}`}
-                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-[#8a6d00] dark:hover:text-juow-accent"
-                  aria-label="Edit"
-                >
-                  <Pencil className="size-4" />
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(a)}
-                  disabled={busyId === a.id}
-                  className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-destructive disabled:opacity-40"
-                  aria-label="Delete"
-                >
-                  <Trash2 className="size-4" />
-                </button>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-          <Pagination page={page} pageCount={pageCount} onChange={setPage} />
+          <Pagination page={page} pageCount={pageCount} onChange={setPage} pageSize={pageSize} total={filtered.length} onPageSize={(n) => { localStorage.setItem(PAGE_SIZE_KEY, String(n)); setPageSize(n); }} />
         </>
       )}
+
+      <BulkBar
+        selectedCount={selected.length}
+        matchingCount={matchingIds.length}
+        onSelectAllMatching={() => setSelected(matchingIds)}
+        onClear={() => setSelected([])}
+        onPublish={() => runBulk('publish')}
+        onDraft={() => runBulk('draft')}
+        onDelete={() => runBulk('delete')}
+        busy={bulkBusy}
+      />
     </div>
   );
 }

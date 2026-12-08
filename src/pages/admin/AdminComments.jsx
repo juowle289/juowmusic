@@ -11,8 +11,10 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { Flag, Loader2, MessageSquareWarning, Search, Trash2, X } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { Loader2, MessageSquareWarning, Trash2, X } from 'lucide-react';
+import DataTable from '@/components/admin/DataTable';
+import Pagination from '@/components/admin/Pagination';
+import Toolbar from '@/components/admin/Toolbar';
 import { cn } from '@/lib/utils';
 import { db } from '@/firebase';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
@@ -31,7 +33,7 @@ function RecentComments() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    getDocs(query(collection(db, 'comments'), orderBy('createdAt', 'desc'), limit(100)))
+    getDocs(query(collection(db, 'comments'), orderBy('createdAt', 'desc'), limit(300)))
       .then((snap) => setItems(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
       .catch((err) => setError(err.message || 'Could not load comments.'));
   }, []);
@@ -55,44 +57,56 @@ function RecentComments() {
     }
   }
 
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => setPage(1), [q, pageSize, items]);
+
   if (error) return <p className="text-sm text-destructive">{error}</p>;
   if (items === null) return <p className="text-sm text-muted-foreground">Loading…</p>;
+
+  const total = visible.length;
+  const rows = visible.slice((page - 1) * pageSize, page * pageSize);
+  const columns = [
+    {
+      id: 'text',
+      label: 'Comment',
+      cell: (c) => <p className="line-clamp-3 max-w-xl break-words text-foreground">{c.text}{c.parentId ? <span className="ml-1 text-xs text-muted-foreground">(reply)</span> : null}</p>,
+    },
+    { id: 'author', label: 'Author', cell: (c) => <span className="text-muted-foreground">{c.displayName || 'a user'}</span> },
+    {
+      id: 'song',
+      label: 'Song',
+      className: 'hidden md:table-cell',
+      cell: (c) => (
+        <Link to={`/lyrics/${c.songSlug}`} className="text-xs text-[#8a6d00] hover:underline dark:text-juow-accent">
+          {c.songSlug}
+        </Link>
+      ),
+    },
+    { id: 'when', label: 'Posted', className: 'hidden md:table-cell', cell: (c) => <span className="whitespace-nowrap text-xs text-muted-foreground">{toDate(c.createdAt)?.toLocaleString() ?? '—'}</span> },
+    {
+      id: 'actions',
+      label: '',
+      align: 'right',
+      cell: (c) => (
+        <button
+          type="button"
+          onClick={() => remove(c)}
+          disabled={busyId === c.id}
+          className="inline-flex items-center gap-1.5 rounded-[3px] border border-destructive/50 px-2.5 py-1 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-40"
+        >
+          {busyId === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Delete
+        </button>
+      ),
+    },
+  ];
+
   return (
     <>
-      <div className="relative mb-4 max-w-sm">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search text, author or song" className="pl-8" />
-        <p className="mt-1 text-xs text-muted-foreground">Latest {items.length} comments.</p>
-      </div>
-      {visible.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No comments {q ? 'match that search' : 'yet'}.</p>
-      ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border bg-muted/20">
-          {visible.map((c) => (
-            <li key={c.id} className="flex items-start gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="break-words text-sm text-foreground">{c.text}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {c.displayName || 'a user'} on{' '}
-                  <Link to={`/lyrics/${c.songSlug}`} className="underline-offset-2 hover:underline">
-                    {c.songSlug}
-                  </Link>{' '}
-                  · {toDate(c.createdAt)?.toLocaleString()}
-                  {c.parentId ? ' · reply' : ''}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => remove(c)}
-                disabled={busyId === c.id}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border border-destructive/50 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-40"
-              >
-                {busyId === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Delete
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Toolbar query={q} onQuery={setQ} placeholder="Text, author or song" canClear={q !== ''} onClear={() => setQ('')} />
+      <DataTable columns={columns} rows={rows} rowKey={(c) => c.id} empty={q ? 'No comments match that search.' : 'No comments yet.'} />
+      <Pagination page={page} pageCount={Math.max(1, Math.ceil(total / pageSize))} onChange={setPage} pageSize={pageSize} total={total} onPageSize={setPageSize} />
+      <p className="mt-2 text-xs text-muted-foreground">Showing the latest {items.length} comments.</p>
     </>
   );
 }
@@ -162,6 +176,38 @@ export default function AdminComments() {
     }
   }
 
+  const reportedColumns = [
+    { id: 'text', label: 'Comment', cell: (e) => <p className="line-clamp-3 max-w-xl break-words text-foreground">{e.comment.text}</p> },
+    { id: 'author', label: 'Author', cell: (e) => <span className="text-muted-foreground">{e.comment.displayName || 'a user'}</span> },
+    {
+      id: 'song',
+      label: 'Song',
+      className: 'hidden md:table-cell',
+      cell: (e) => (
+        <Link to={`/lyrics/${e.songSlug}`} className="text-xs text-[#8a6d00] hover:underline dark:text-juow-accent">
+          {e.songSlug}
+        </Link>
+      ),
+    },
+    { id: 'reports', label: 'Reports', align: 'right', cell: (e) => <span className="rounded-[2px] bg-destructive/10 px-2 py-0.5 text-xs font-medium tabular-nums text-destructive">{e.reportCount}</span> },
+    { id: 'last', label: 'Last report', className: 'hidden md:table-cell', cell: (e) => <span className="whitespace-nowrap text-xs text-muted-foreground">{toDate(e.lastReportAt)?.toLocaleDateString() ?? '—'}</span> },
+    {
+      id: 'actions',
+      label: '',
+      align: 'right',
+      cell: (e) => (
+        <div className="flex items-center justify-end gap-2">
+          <button type="button" onClick={() => dismiss(e)} disabled={busyId === e.commentId} className="inline-flex items-center gap-1.5 rounded-[3px] border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:border-foreground/40 disabled:opacity-40">
+            <X className="size-3.5" /> Dismiss
+          </button>
+          <button type="button" onClick={() => deleteComment(e)} disabled={busyId === e.commentId} className="inline-flex items-center gap-1.5 rounded-[3px] border border-destructive/50 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-40">
+            {busyId === e.commentId ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Delete
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div>
       <div className="mb-6 flex items-center gap-2.5">
@@ -200,41 +246,12 @@ export default function AdminComments() {
       ) : items?.length === 0 ? (
         <p className="text-sm text-muted-foreground">No reported comments right now.</p>
       ) : items ? (
-        <ul className="divide-y divide-border rounded-lg border border-border bg-muted/20">
-          {items.map((entry) => (
-            <li key={entry.commentId} className="flex items-start gap-3 px-4 py-4">
-              <Flag className="mt-0.5 size-4 shrink-0 text-destructive" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-foreground">{entry.comment.text}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  by {entry.comment.displayName || 'a user'} on{' '}
-                  <Link to={`/lyrics/${entry.songSlug}`} className="underline-offset-2 hover:underline">
-                    {entry.songSlug}
-                  </Link>{' '}
-                  · {entry.reportCount} report{entry.reportCount === 1 ? '' : 's'} · last{' '}
-                  {toDate(entry.lastReportAt)?.toLocaleDateString()}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => dismiss(entry)}
-                disabled={busyId === entry.commentId}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/40 disabled:opacity-40"
-              >
-                <X className="size-3.5" /> Dismiss
-              </button>
-              <button
-                type="button"
-                onClick={() => deleteComment(entry)}
-                disabled={busyId === entry.commentId}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border border-destructive/50 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-40"
-              >
-                {busyId === entry.commentId ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                Delete
-              </button>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          columns={reportedColumns}
+          rows={items}
+          rowKey={(e) => e.commentId}
+          empty="No reported comments right now."
+        />
       ) : null}
         </>
       )}

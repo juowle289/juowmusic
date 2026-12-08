@@ -117,9 +117,15 @@ service cloud.firestore {
 
     // Lightweight public search/recommendation index (published items only,
     // no lyrics), rebuilt by the admin UI after every save.
-    match /meta/{docId} {
+    match /meta/publicIndex {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // Admin-only summary of every song/artist INCLUDING drafts, so the admin
+    // tables load with one read instead of downloading every document.
+    match /meta/adminIndex {
+      allow read, write: if isAdmin();
     }
 
     // Audit log of every admin create/edit/delete - append-only, admin-only.

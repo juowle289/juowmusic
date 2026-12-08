@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { Music4, Users, Plus, ImageOff, AudioLines, ArrowRight, Sparkles, Eye, Pencil, RefreshCw, CheckCircle2, Download, Stethoscope } from 'lucide-react';
-import { songsAdmin, artistsAdmin, rebuildPublicIndex, exportBackup } from '@/lib/adminData';
+import { readAdminIndex, rebuildPublicIndex, exportBackup } from '@/lib/adminData';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 
 function StatCard({ icon: Icon, label, value, to, tone = 'accent' }) {
@@ -236,17 +236,17 @@ export default function AdminDashboard() {
 
   function load() {
     setLoadError('');
-    // A failed load used to show 0 songs / 0 artists, which looked like data
-    // loss - surface the error (with a retry) instead.
-    const fail = (err) => setLoadError(err.message || 'Could not load the dashboard data.');
-    songsAdmin.list().then(setSongs).catch((err) => {
-      fail(err);
-      setSongs([]);
-    });
-    artistsAdmin.list().then(setArtists).catch((err) => {
-      fail(err);
-      setArtists([]);
-    });
+    // One small document (see readAdminIndex) instead of every song/artist.
+    readAdminIndex()
+      .then(({ songs: s, artists: a }) => {
+        setSongs(s);
+        setArtists(a);
+      })
+      .catch((err) => {
+        setLoadError(err.message || 'Could not load the dashboard data.');
+        setSongs([]);
+        setArtists([]);
+      });
   }
   useEffect(load, []);
 

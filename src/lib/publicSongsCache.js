@@ -37,6 +37,12 @@ const tsMillis = (ts) => (ts && typeof ts.toMillis === 'function' ? ts.toMillis(
  * deployed. */
 export async function buildPublicIndex() {
   const [songSnap, artistSnap] = await Promise.all([getDocs(collection(db, 'songs')), getDocs(collection(db, 'artists'))]);
+  return buildPublicIndexFrom(songSnap, artistSnap);
+}
+
+/** The same index, from already-fetched collection snapshots (so the admin can
+ * build the public and admin indexes from a single read). */
+export function buildPublicIndexFrom(songSnap, artistSnap) {
   const songs = songSnap.docs
     .filter((d) => isPublished(d.data()))
     .map((d) => {
