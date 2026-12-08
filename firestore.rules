@@ -35,15 +35,29 @@ service cloud.firestore {
     // admin can delete a room. Chat messages are size-limited.
     match /parties/{partyId} {
       allow read: if true;
-      allow create: if request.resource.data.get('hostUid', null) == null ||
-        (request.auth != null && request.resource.data.hostUid == request.auth.uid);
+      // Every room has an owner Firestore can verify (a signed-in OR a silent
+      // anonymous account - see src/lib/ensureAuth.js).
+      allow create: if request.auth != null &&
+        request.resource.data.hostUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      // Only the owner changes the room, never its owner, with a server
+      // timestamp, and at most once per 500 ms (closing the room is exempt) -
+      // a script hammering play/pause can't force a sync storm.
       allow update: if isAdmin() ||
-        resource.data.get('hostUid', null) == null ||
-        (request.auth != null && request.auth.uid == resource.data.hostUid);
+        (request.auth != null && request.auth.uid == resource.data.get('hostUid', '') &&
+         request.resource.data.hostUid == resource.data.hostUid &&
+         request.resource.data.updatedAt == request.time &&
+         (request.resource.data.get('ended', false) == true ||
+          !('updatedAt' in resource.data) ||
+          request.time > resource.data.updatedAt + duration.value(500, 'ms')));
       allow delete: if isAdmin();
       match /messages/{messageId} {
         allow read: if true;
-        allow create: if request.resource.data.keys().hasOnly(['name', 'text', 'createdAt']) &&
+        allow create: if request.auth != null &&  
+          request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'createdAt']) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.createdAt == request.time &&
           request.resource.data.name is string && request.resource.data.name.size() <= 60 &&
           request.resource.data.text is string && request.resource.data.text.size() >= 1 &&
           request.resource.data.text.size() <= 500;

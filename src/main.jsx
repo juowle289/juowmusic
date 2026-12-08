@@ -7,6 +7,16 @@ import App from "@/App.jsx";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import "@/index.css";
 
+// Keep the site out of search engines (set VITE_NOINDEX=true on the host, plus
+// SITE_NOINDEX=true for /robots.txt and /sitemap.xml) - e.g. while the project is
+// being assessed and you don't want it crawled.
+if (import.meta.env.VITE_NOINDEX === 'true') {
+  const robots = document.createElement('meta');
+  robots.name = 'robots';
+  robots.content = 'noindex, nofollow';
+  document.head.appendChild(robots);
+}
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <ThemeProvider defaultTheme="dark">
