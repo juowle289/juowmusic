@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Pure unit tests of the Listening Party sync maths
+      - run: npm run test:sync
+      - run: npm run lint
+        continue-on-error: true # oxlint warnings shouldn't block a merge (yet)
+      - run: npm run build
+        env:
+          VITE_ADMIN_EMAILS: ci@example.com
+      # Fails the build if a secret-looking string slips into the repo
+      - name: Scan for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

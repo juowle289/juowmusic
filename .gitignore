@@ -25,3 +25,22 @@ dist-ssr
 
 .vercel
 .env*
+
+# Keep the template, ignore real env files
+!.env.example
+.env*.local
+
+# Credentials / keys - never commit
+*.pem
+*.key
+serviceAccount*.json
+*-firebase-adminsdk-*.json
+service-account*.json
+
+# Zips of the project (they tend to contain .env.local)
+*.zip
+
+# Test / tooling output
+coverage
+.eslintcache
+loadtest/*.json
