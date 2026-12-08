@@ -12,13 +12,18 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/firebaseFirestore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { getServerNow, startClockSync, useClockStore } from '@/lib/clockSync';
+import { usePartyMetrics } from '@/lib/partyMetrics';
+import { expectedPosition, steer } from '@/lib/syncMath';
 
 const HEARTBEAT_MS = 4000;
-// How far local playback is allowed to drift from the host's reported
-// position before it gets forcibly corrected. Small drift is normal (network
-// jitter, timer granularity) and constantly re-seeking for a few hundred ms
-// of difference would itself be more distracting than the drift is.
-const DRIFT_TOLERANCE_SECONDS = 1.5;
+// After a hard seek, wait this long before judging drift again (the element
+// needs a moment to land on the new position).
+const SEEK_SETTLE_MS = 1500;
+// How often a guest compares its playback with the host's extrapolated position.
+const CONTROL_MS = 250;
+// A host-initiated jump (scrub) bigger than this is broadcast immediately.
+const HOST_SEEK_JUMP_SECONDS = 1.2;
 
 /**
  * Keeps a Listening Party room's Firestore doc and chat messages in sync
@@ -57,28 +62,90 @@ export function usePartySync(partyId, role, displayName) {
     };
   }, [partyId]);
 
+  // --- Clock: every participant estimates its offset to the shared clock ----
+  useEffect(() => {
+    if (!partyId) return undefined;
+    return startClockSync();
+  }, [partyId]);
+
   // --- Guest: follow the host ---------------------------------------------
+  // Where the host is "now" is extrapolated on the shared reference clock from
+  // the state it broadcast: position + (now - sampledAt). Rooms written by an
+  // older build have no `sampledAt`; those fall back to the Firestore write
+  // time, which is only as accurate as this device's own clock.
+  const partyRef = useRef(null);
+  partyRef.current = party;
+  const lastSeekAtRef = useRef(0);
+  const appliedRateRef = useRef(1);
+
+  const hostExpected = (p) => {
+    const sync = usePlayerStore.getState().syncApi;
+    const guestLatency = sync?.getOutputLatency?.() ?? 0;
+    const trim = usePartyMetrics.getState().manualTrimMs;
+    // A guest with a laggier output (Bluetooth) must run ahead by the difference
+    // so both rooms HEAR the same moment.
+    const latencyShift = (guestLatency - (p.outputLatency ?? 0) + trim) / 1000;
+    if (typeof p.sampledAt === 'number') {
+      return expectedPosition({ position: p.position ?? 0, sampledAt: p.sampledAt, isPlaying: p.isPlaying }, getServerNow()) + latencyShift;
+    }
+    const elapsed = p.isPlaying && p.updatedAt ? (Date.now() - p.updatedAt.toMillis()) / 1000 : 0;
+    return Math.max(0, (p.position ?? 0) + elapsed) + latencyShift;
+  };
+
+  // Song / play-pause changes arrive as snapshots.
   useEffect(() => {
     if (role !== 'guest' || !party?.song) return;
     const store = usePlayerStore.getState();
-
-    const elapsed = party.isPlaying && party.updatedAt ? (Date.now() - party.updatedAt.toMillis()) / 1000 : 0;
-    const targetPosition = Math.max(0, (party.position ?? 0) + elapsed);
-
     if (store.currentSong?.slug !== party.song.slug) {
-      store.requestSeek(targetPosition, party.song);
+      store.requestSeek(Math.max(0, hostExpected(party)), party.song);
       store.setPlaying(party.isPlaying);
+      lastSeekAtRef.current = performance.now();
       return;
     }
-
-    if (party.isPlaying !== store.isPlaying) {
-      store.setPlaying(party.isPlaying);
+    if (party.isPlaying !== store.isPlaying) store.setPlaying(party.isPlaying);
+    if (!party.isPlaying) {
+      store.syncApi?.setPlaybackRate(1);
+      appliedRateRef.current = 1;
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [party?.song?.slug, party?.isPlaying, role]);
 
-    if (Math.abs(store.currentTime - targetPosition) > DRIFT_TOLERANCE_SECONDS) {
-      store.requestSeek(targetPosition);
-    }
-  }, [party, role]);
+  // Continuous control loop: measure drift, then nudge playbackRate or seek.
+  useEffect(() => {
+    if (role !== 'guest') return undefined;
+    const metrics = usePartyMetrics.getState();
+    metrics.reset();
+    const id = setInterval(() => {
+      const p = partyRef.current;
+      const store = usePlayerStore.getState();
+      const sync = store.syncApi;
+      if (!p?.song || !p.isPlaying || !sync || store.currentSong?.slug !== p.song.slug) return;
+      if (performance.now() - lastSeekAtRef.current < SEEK_SETTLE_MS) return;
+
+      const expected = hostExpected(p);
+      const drift = sync.getCurrentTime() - expected; // seconds, + = guest ahead
+      const decision = steer(drift);
+
+      let rateChanged = false;
+      if (decision.action === 'seek') {
+        store.requestSeek(Math.max(0, expected));
+        lastSeekAtRef.current = performance.now();
+        sync.setPlaybackRate(1);
+        appliedRateRef.current = 1;
+      } else if (Math.abs(decision.rate - appliedRateRef.current) > 0.002) {
+        sync.setPlaybackRate(decision.rate);
+        appliedRateRef.current = decision.rate;
+        rateChanged = true;
+      }
+      usePartyMetrics.getState().record({ t: Date.now(), drift: drift * 1000, rate: appliedRateRef.current, action: decision.action, rateChanged });
+    }, CONTROL_MS);
+    return () => {
+      clearInterval(id);
+      usePlayerStore.getState().syncApi?.setPlaybackRate(1);
+      appliedRateRef.current = 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
 
   // --- Host: broadcast local state ----------------------------------------
   useEffect(() => {
@@ -99,7 +166,12 @@ export function usePartySync(partyId, role, displayName) {
             audioSrc: s.currentSong.audioSrc,
           },
           isPlaying: s.isPlaying,
-          position: s.currentTime,
+          // Position read from the audio element itself, stamped with the shared
+          // reference clock at the moment it was read (not when it is received).
+          position: s.syncApi?.getCurrentTime?.() ?? s.currentTime,
+          sampledAt: getServerNow(),
+          outputLatency: s.syncApi?.getOutputLatency?.() ?? 0,
+          clockQuality: useClockStore.getState().quality,
           // (Re)opening the room clears a previous "host left" mark.
           ended: false,
           updatedAt: serverTimestamp(),
@@ -110,7 +182,8 @@ export function usePartySync(partyId, role, displayName) {
 
     push();
     const unsubscribeStore = usePlayerStore.subscribe((state, prevState) => {
-      if (state.currentSong?.slug !== prevState.currentSong?.slug || state.isPlaying !== prevState.isPlaying) {
+      const jumped = Math.abs(state.currentTime - prevState.currentTime) > HOST_SEEK_JUMP_SECONDS;
+      if (state.currentSong?.slug !== prevState.currentSong?.slug || state.isPlaying !== prevState.isPlaying || jumped) {
         push();
       }
     });

@@ -482,6 +482,21 @@ export default function GlobalAudioPlayer() {
     onPlaybackError: () => setPlaying(false),
   });
 
+  // Expose precise position / playbackRate / output latency to the Listening
+  // Party sync (it lives outside this component and has no ref to the audio).
+  const engineRef = useRef(engine);
+  engineRef.current = engine;
+  useEffect(() => {
+    usePlayerStore.setState({
+      syncApi: {
+        getCurrentTime: () => engineRef.current.getCurrentTime(),
+        setPlaybackRate: (r) => engineRef.current.setPlaybackRate(r),
+        getOutputLatency: () => engineRef.current.getOutputLatency(),
+      },
+    });
+    return () => usePlayerStore.setState({ syncApi: null });
+  }, []);
+
   // Genuine track changes (first load, skip/prev, queue click) hard-load
   // into the active buffer. If this change was actually the *result* of a
   // crossfade that already finished swapping buffers in place, the engine

@@ -48,6 +48,9 @@ export const usePlayerStore = create((set, get) => ({
   // same timestamp still trigger the effect (identical `time` values
   // wouldn't otherwise look like a change).
   seekRequest: null,
+  // Registered by GlobalAudioPlayer: precise position / rate / latency access
+  // for Listening Party sync (null until the player has mounted).
+  syncApi: null,
 
   /** @param {Song} song @param {boolean} [autoplay] */
   playSong: (song, autoplay = true) => {
