@@ -35,6 +35,8 @@ export async function createParty({ song, isPlaying, position, hostName }) {
   if (!owner) throw new Error('Could not start a room: sign-in is unavailable.');
   const docRef = await addDoc(collection(db, 'parties'), {
     hostUid: owner.uid,
+    queue: [],
+    autoplay: 'random',
     hostName: hostName || 'Host',
     song: song
       ? {

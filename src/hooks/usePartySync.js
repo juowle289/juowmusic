@@ -16,6 +16,7 @@ import { getServerNow, startClockSync, useClockStore } from '@/lib/clockSync';
 import { usePartyMetrics } from '@/lib/partyMetrics';
 import { expectedPosition, steer } from '@/lib/syncMath';
 import { ensureFirebaseUser } from '@/lib/ensureAuth';
+import { usePartyHostStore } from '@/lib/partyHostStore';
 
 const HEARTBEAT_MS = 4000;
 // After a hard seek, wait this long before judging drift again (the element
@@ -65,6 +66,11 @@ export function usePartySync(partyId, role, displayName) {
       unsubMessages();
     };
   }, [partyId]);
+
+  // A host who reloads the page gets their queue / autoplay mode back from the room.
+  useEffect(() => {
+    if (role === 'host' && party) usePartyHostStore.getState().hydrate(partyId, party);
+  }, [role, partyId, party]);
 
   // --- Clock: every participant estimates its offset to the shared clock ----
   useEffect(() => {
@@ -125,6 +131,11 @@ export function usePartySync(partyId, role, displayName) {
       const sync = store.syncApi;
       if (!p?.song || !p.isPlaying || !sync || store.currentSong?.slug !== p.song.slug) return;
       if (performance.now() - lastSeekAtRef.current < SEEK_SETTLE_MS) return;
+      // Guests don't control playback: if something paused it locally, resume.
+      if (!store.isPlaying) {
+        store.setPlaying(true);
+        return;
+      }
 
       const expected = hostExpected(p);
       const drift = sync.getCurrentTime() - expected; // seconds, + = guest ahead
@@ -159,6 +170,9 @@ export function usePartySync(partyId, role, displayName) {
     const push = () => {
       const s = usePlayerStore.getState();
       if (!s.currentSong) return;
+      // Wait until this host's queue/autoplay were loaded from the room, or a page
+      // reload would overwrite the saved queue with an empty one.
+      if (usePartyHostStore.getState().partyId !== partyId) return;
       setDoc(
         partyRef,
         {
@@ -175,6 +189,8 @@ export function usePartySync(partyId, role, displayName) {
           position: s.syncApi?.getCurrentTime?.() ?? s.currentTime,
           sampledAt: getServerNow(),
           outputLatency: s.syncApi?.getOutputLatency?.() ?? 0,
+          queue: usePartyHostStore.getState().queue,
+          autoplay: usePartyHostStore.getState().autoplay,
           clockQuality: useClockStore.getState().quality,
           // (Re)opening the room clears a previous "host left" mark.
           ended: false,
@@ -209,9 +225,14 @@ export function usePartySync(partyId, role, displayName) {
         throttledPush();
       }
     });
+    // Queue / autoplay edits are broadcast too.
+    const unsubscribeHost = usePartyHostStore.subscribe((state, prev) => {
+      if (state.queue !== prev.queue || state.autoplay !== prev.autoplay) throttledPush();
+    });
     const heartbeat = setInterval(throttledPush, HEARTBEAT_MS);
     return () => {
       unsubscribeStore();
+      unsubscribeHost();
       clearInterval(heartbeat);
       clearTimeout(trailing);
       // The host leaving the room (Leave button, navigating away, ...) ends

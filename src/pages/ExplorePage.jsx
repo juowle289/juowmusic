@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Radio, Search, X } from 'lucide-react';
 import CountryGlobe from '@/components/CountryGlobe';
 import SiteFooter from '@/components/SiteFooter';
+import HomeInsights from '@/components/HomeInsights';
 import { playableTracks } from '@/data/playableTracks';
 import { ARTISTS_BY_SLUG } from '@/data/artists';
 import { BUILTIN_COUNTRIES, findCountry } from '@/data/countries';
@@ -373,6 +374,8 @@ export default function ExplorePage() {
           )}
         </Reveal>
 
+
+        <HomeInsights className="px-4 pb-16 sm:px-8 md:px-16" />
       </main>
 
       <SiteFooter dark />

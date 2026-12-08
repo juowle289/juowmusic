@@ -6,6 +6,9 @@ import ScrollToTop from '@/components/ScrollToTop';
 import useListeningTracker from '@/hooks/useListeningTracker';
 import useHashScroll from '@/hooks/useHashScroll';
 import { useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/components/ThemeProvider';
+import GlassBackdrop from '@/components/GlassBackdrop';
+import KeyboardShortcuts from '@/components/KeyboardShortcuts';
 import { useFollowStore } from '@/stores/useFollowStore';
 import { useLikesStore } from '@/stores/useLikesStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
@@ -51,6 +54,10 @@ function useHeaderConfig() {
 
 export default function AppLayout() {
   const headerConfig = useHeaderConfig();
+  const { theme } = useTheme();
+  // The party page has its own controls (host only); the floating player stays
+  // mounted (it owns the <audio>) but hidden.
+  const inParty = useLocation().pathname.startsWith('/party/');
   // Light/dark mode only re-skins Home, Explore and Profile; /lyrics and
   // /artist keep their own song/artist-colored header and footer.
   // Derived from the header config (Home = 'home' variant; Explore and Profile
@@ -70,7 +77,8 @@ export default function AppLayout() {
   const indexedSongs = usePublicSongsStore((s) => s.songs);
   const mergeIntoPlaylist = usePlayerStore((s) => s.mergeIntoPlaylist);
   useEffect(() => {
-    mergeIntoPlaylist(getAdminPlayableTracks());
+    // In a party the host's conductor owns the queue - don't append to it.
+    if (!window.location.pathname.startsWith('/party/')) mergeIntoPlaylist(getAdminPlayableTracks());
   }, [indexedSongs, mergeIntoPlaylist]);
   useEffect(() => {
     setFollowUser(user?.uid ?? null);
@@ -86,6 +94,7 @@ export default function AppLayout() {
 
   return (
     <div className={themedRoute ? 'themed' : undefined}>
+      {theme === 'default' && !inParty && <GlassBackdrop />}
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[300] focus:rounded-[2px] focus:bg-juow-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-black"
@@ -104,8 +113,8 @@ export default function AppLayout() {
         <Outlet />
       </div>
       <ScrollToTop />
-      {/* The player is dark by design in both modes. */}
-      <div className="theme-fixed contents">
+      <KeyboardShortcuts />
+      <div className={inParty ? "hidden" : "contents"}>
         <GlobalAudioPlayer />
       </div>
     </div>

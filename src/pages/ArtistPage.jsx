@@ -81,13 +81,16 @@ function resolveLink(link) {
 }
 
 /** Section title: icon + text, Geist (the site's sans stack), small, no divider line. */
-function SectionHeading({ id, icon: Icon, children, className = 'pb-3' }) {
+function SectionHeading({ id, icon: Icon, children, className = 'pb-3', action }) {
   return (
-    <div className={cn('flex items-center gap-2.5', className)}>
-      <Icon aria-hidden className="size-5 shrink-0 text-detail-fg sm:size-6" />
-      <h2 id={id} className="scroll-mt-24 truncate font-sans text-lg font-semibold text-detail-fg sm:text-2xl">
-        {children}
-      </h2>
+    <div className={cn('flex items-center justify-between gap-3', className)}>
+      <div className="flex min-w-0 items-center gap-2.5">
+        <Icon aria-hidden className="size-5 shrink-0 text-detail-fg sm:size-6" />
+        <h2 id={id} className="scroll-mt-24 truncate font-sans text-lg font-semibold text-detail-fg sm:text-2xl">
+          {children}
+        </h2>
+      </div>
+      {action}
     </div>
   );
 }
@@ -357,7 +360,7 @@ function KpiFigure({ value, format }) {
  * Derived only from the fanbase figures already on this page - the numbers mix
  * different metrics (followers, listeners...) so it is labelled "as listed".
  */
-function ArtistSnapshot({ fanbase, songsCount }) {
+function ArtistSnapshot({ fanbase, songsCount, className = 'pt-24 sm:pt-20' }) {
   const items = (fanbase ?? [])
     .map((f) => {
       const p = parseStat(f.number);
@@ -374,7 +377,7 @@ function ArtistSnapshot({ fanbase, songsCount }) {
   const label = 'text-[0.65rem] font-semibold uppercase tracking-wider text-detail-fg/60';
 
   return (
-    <section className={cn(CONTAINER, 'pt-24 sm:pt-20')} aria-label="Artist snapshot">
+    <section className={cn(CONTAINER, className)} aria-label="Artist snapshot">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
         <div className={tile}>
           <p className={label}>Combined audience</p>
@@ -719,9 +722,9 @@ export default function ArtistPage() {
     setHeaderTheme({ bg: avatarPalette.solid, isLight: avatarPalette.isLight });
     return clearHeaderTheme;
   }, [hasArtist, avatarPalette.solid, avatarPalette.isLight, setHeaderTheme, clearHeaderTheme]);
-  const { theme } = useTheme();
+  const { isDark } = useTheme();
   const [songView, setSongView] = useState('cards'); // Popular Songs: cards | table
-  const bioBg = theme === 'dark'
+  const bioBg = isDark
     ? `linear-gradient(270deg, ${avatarPalette.accent} 0%, ${tint(avatarPalette.accent, -0.45, 1)} 100%)`
     : `linear-gradient(270deg, ${tint(avatarPalette.accent, 0.35, 1)} 0%, ${tint(avatarPalette.accent, 0.35, 0.1)} 100%, rgb(245,245,251) 100%)`;
 
@@ -787,11 +790,9 @@ export default function ArtistPage() {
 
       <main className="-mt-4 bg-detail pb-12">
         {/* Profile row */}
-        <ArtistSnapshot fanbase={artist.fanbase} songsCount={popularLinks.length} />
-
         <section className={cn(CONTAINER, 'flex flex-wrap')}>
           {/* Left: profile / bio / links / fanbase*/}
-          <div className={cn('w-full md:w-1/2 md:pr-3', (artist.fanbase ?? []).some((f) => parseStat(f.number)) ? 'pt-10' : 'pt-24 sm:pt-20')} id="section1">
+          <div className={cn('w-full md:w-1/2 md:pr-3', 'pt-24 sm:pt-20')} id="section1">
             <div className="py-3 text-center font-[family-name:var(--font-anton)]">
               <div className="mx-auto flex w-full items-center justify-center gap-2 sm:w-3/4">
                 <h1 className="text-2xl font-bold sm:text-3xl md:text-4xl">{artist.displayName}</h1>
@@ -930,30 +931,37 @@ export default function ArtistPage() {
           </div>
         </section>
 
+        <ArtistSnapshot fanbase={artist.fanbase} songsCount={popularLinks.length} className={SECTION_GAP} />
+
         {/* Popular Songs */}
         <section className={cn(CONTAINER, SECTION_GAP)} id="section4">
-          <SectionHeading id="popularSongs" icon={TrendingUp}>
+          <SectionHeading
+            id="popularSongs"
+            icon={TrendingUp}
+            action={
+              <div className="flex shrink-0 gap-1" role="group" aria-label="Popular songs layout">
+                {[
+                  ['cards', LayoutGrid, 'Cards'],
+                  ['table', List, 'Table'],
+                ].map(([id, Icon, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setSongView(id)}
+                    aria-pressed={songView === id}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs font-medium transition-colors',
+                      songView === id ? 'border-detail-fg bg-detail-fg text-detail' : 'border-detail-fg/20 text-detail-fg/70 hover:border-detail-fg/50',
+                    )}
+                  >
+                    <Icon className="size-3.5" /> {label}
+                  </button>
+                ))}
+              </div>
+            }
+          >
             Popular Songs
           </SectionHeading>
-          <div className="mb-2 flex justify-end gap-1" role="group" aria-label="Popular songs layout">
-            {[
-              ['cards', LayoutGrid, 'Cards'],
-              ['table', List, 'Table'],
-            ].map(([id, Icon, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setSongView(id)}
-                aria-pressed={songView === id}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs font-medium transition-colors',
-                  songView === id ? 'border-detail-fg bg-detail-fg text-detail' : 'border-detail-fg/20 text-detail-fg/70 hover:border-detail-fg/50',
-                )}
-              >
-                <Icon className="size-3.5" /> {label}
-              </button>
-            ))}
-          </div>
           {songView === 'cards' ? (
             <Carousel key={artist.slug} className="-mx-3 flex h-[21em] flex-col flex-wrap content-start gap-4 px-3 py-4">
               {popularLinks.map((s, i) => (
@@ -1000,6 +1008,11 @@ export default function ArtistPage() {
           </Carousel>
         </section>
 
+        {/* Artist FAQ */}
+        <section className={cn(CONTAINER, SECTION_GAP)} id="section7">
+          <ArtistFaq key={artist.slug} items={artist.faq ?? []} />
+        </section>
+
         {/* Similar Artists */}
         <section className={cn(CONTAINER, SECTION_GAP)} id="section6">
           <SectionHeading id="recommended" icon={UserRoundSearch}>
@@ -1023,11 +1036,6 @@ export default function ArtistPage() {
               </Carousel>
             </>
           )}
-        </section>
-
-        {/* Artist FAQ */}
-        <section className={cn(CONTAINER, SECTION_GAP)} id="section7">
-          <ArtistFaq key={artist.slug} items={artist.faq ?? []} />
         </section>
       </main>
 

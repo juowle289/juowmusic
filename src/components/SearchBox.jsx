@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { FOCUS_SEARCH_EVENT } from '@/lib/shortcuts';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, Search, X } from 'lucide-react';
@@ -44,6 +45,19 @@ export default function SearchBox({ fixedLook = true }) {
     ...matchedArtists.map((artist) => ({ type: 'artist', key: artist.nameArtist, link: artist.link, data: artist })),
     ...matchedSongs.map((song) => ({ type: 'song', key: song.title, link: song.link, data: song })),
   ];
+
+  // Ctrl+K and "/" (see components/KeyboardShortcuts.jsx) land here.
+  useEffect(() => {
+    const focusIt = () => {
+      setOpen(true);
+      setTimeout(() => {
+        inputRef.current?.focus({ preventScroll: true });
+        inputRef.current?.select();
+      }, 0);
+    };
+    window.addEventListener(FOCUS_SEARCH_EVENT, focusIt);
+    return () => window.removeEventListener(FOCUS_SEARCH_EVENT, focusIt);
+  }, []);
 
   useEffect(() => {
     itemRefs.current = itemRefs.current.slice(0, results.length);

@@ -29,6 +29,9 @@
      and re-resolve inside .themed / .theme-fixed. */
   --color-page: var(--page);
   --color-page-fg: var(--page-fg);
+  /* App chrome that follows light/dark on EVERY route (control player, scrollbars). */
+  --color-ui: var(--ui);
+  --color-ui-fg: var(--ui-fg);
   /* Surface/foreground/card for the /lyrics and /artist bodies (see below). */
   --color-detail: var(--detail-bg);
   --color-detail-fg: var(--detail-fg);
@@ -154,6 +157,8 @@
    header while it floats over the hero photo). /lyrics and /artist are not
    under `.themed` at all - their header and footer keep their own colors. */
 :root {
+  --ui: #ffffff;
+  --ui-fg: #000000;
   --page: #000000;
   --page-fg: #ffffff;
   /* /lyrics and /artist bodies: white page / black text in light mode ... */
@@ -164,6 +169,8 @@
 /* ... and a dark body with light text in dark mode. Their header and footer
    keep the song's / artist's own colors in both modes. */
 html.dark {
+  --ui: #0b0b0c;
+  --ui-fg: #ffffff;
   --detail-bg: #000000;
   --detail-fg: #ffffff;
   --detail-card: #14161a;
@@ -221,13 +228,26 @@ html:not(.dark) body:has(.themed) {
     color: #000;
   }
 
+  /* Scrollbars follow the mode: light = white track / black thumb,
+     dark = black track / white thumb. */
+  html {
+    scrollbar-color: var(--ui-fg) var(--ui);
+  }
+
   ::-webkit-scrollbar {
-    width: 0.4em;
+    width: 0.6em;
+    height: 0.6em;
+    background-color: var(--ui);
+  }
+
+  ::-webkit-scrollbar-track {
+    background-color: var(--ui);
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: #fff;
+    background-color: var(--ui-fg);
     border-radius: 0.3em;
+    border: 2px solid var(--ui);
   }
 
   /* Every clickable control shows a pointer cursor by default - buttons don't
@@ -546,4 +566,20 @@ html:not(.dark) body:has(.themed) {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ---- "Default" theme: frosted glass ------------------------------------------
+   Dark colours + a blurred cover/gradient backdrop (components/GlassBackdrop)
+   and translucent, blurred surfaces. `html.glass` is set by ThemeProvider. */
+html.glass {
+  --ui: #0d1526;
+  --detail-card: #141b2b;
+}
+html.glass .themed {
+  --page: transparent;
+  background: transparent;
+}
+html.glass .themed [class*="bg-page-fg/"] {
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  backdrop-filter: blur(16px) saturate(1.25);
 }

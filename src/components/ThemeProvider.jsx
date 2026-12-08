@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 
 const STORAGE_KEY = 'juowmusic-theme';
+const MODES = ['light', 'dark', 'default'];
 const ThemeContext = createContext(null);
 
 /**
@@ -14,6 +15,8 @@ const ThemeContext = createContext(null);
  * already using it (mainly the shadcn/ui primitives in components/ui,
  * which are built on the light/dark CSS variables in index.css).
  *
+ * Modes: light | dark | default (frosted glass over a blurred cover/gradient).
+ *
  * Scope: light mode re-skins Home, Explore and Profile (their header, footer
  * and surfaces, via the `.themed` tokens in index.css). /lyrics and /artist
  * keep their own song/artist-colored header and footer, and the audio player
@@ -22,18 +25,24 @@ const ThemeContext = createContext(null);
 export default function ThemeProvider({ children, defaultTheme = 'dark' }) {
   const [theme, setThemeState] = useState(() => {
     if (typeof window === 'undefined') return defaultTheme;
-    return localStorage.getItem(STORAGE_KEY) ?? defaultTheme;
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return MODES.includes(saved) ? saved : defaultTheme;
   });
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
+    // 'default' is the frosted-glass look: dark colours (so `.dark` stays on for
+    // everything that already keys off it) plus `.glass` for the blurred backdrop
+    // and translucent surfaces.
+    document.documentElement.classList.toggle('dark', theme !== 'light');
+    document.documentElement.classList.toggle('glass', theme === 'default');
     localStorage.setItem(STORAGE_KEY, theme);
   }, [theme]);
 
-  const setTheme = (next) => setThemeState(next === 'dark' ? 'dark' : 'light');
-  const toggleTheme = () => setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  const setTheme = (next) => setThemeState(MODES.includes(next) ? next : 'dark');
+  // Header / Shift+D: light <-> dark (from the glass look it goes to light).
+  const toggleTheme = () => setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
 
-  return <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={{ theme, isDark: theme !== 'light', setTheme, toggleTheme }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {
