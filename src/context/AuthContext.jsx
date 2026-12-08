@@ -34,7 +34,9 @@ const AuthContext = createContext(undefined);
  * and get components to re-render with the new displayName/email.
  */
 function toUserSnapshot(firebaseUser) {
-  if (!firebaseUser) return null;
+  // Anonymous accounts (created silently for listening-party rooms/chat, see
+  // lib/ensureAuth.js) count as "signed out" everywhere in the UI.
+  if (!firebaseUser || firebaseUser.isAnonymous) return null;
   const { uid, email, displayName, photoURL, emailVerified, providerData } = firebaseUser;
   return { uid, email, displayName, photoURL, emailVerified, providers: (providerData ?? []).map((p) => p.providerId) };
 }

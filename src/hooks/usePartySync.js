@@ -15,6 +15,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getServerNow, startClockSync, useClockStore } from '@/lib/clockSync';
 import { usePartyMetrics } from '@/lib/partyMetrics';
 import { expectedPosition, steer } from '@/lib/syncMath';
+import { ensureFirebaseUser } from '@/lib/ensureAuth';
 
 const HEARTBEAT_MS = 4000;
 // After a hard seek, wait this long before judging drift again (the element
@@ -24,6 +25,9 @@ const SEEK_SETTLE_MS = 1500;
 const CONTROL_MS = 250;
 // A host-initiated jump (scrub) bigger than this is broadcast immediately.
 const HOST_SEEK_JUMP_SECONDS = 1.2;
+// Firestore rules refuse a second room update within 500 ms of the last one (spam
+// guard), so the host coalesces bursts of changes into at most one write per 600 ms.
+const MIN_PUSH_GAP_MS = 600;
 
 /**
  * Keeps a Listening Party room's Firestore doc and chat messages in sync
@@ -180,17 +184,36 @@ export function usePartySync(partyId, role, displayName) {
       );
     };
 
-    push();
+    // Leading + trailing throttle: the first change goes out at once, a burst
+    // (song change + play + position jump...) is merged into one trailing write.
+    let lastPushAt = 0;
+    let trailing = null;
+    const throttledPush = () => {
+      const wait = lastPushAt + MIN_PUSH_GAP_MS - performance.now();
+      if (wait <= 0) {
+        lastPushAt = performance.now();
+        push();
+      } else if (!trailing) {
+        trailing = setTimeout(() => {
+          trailing = null;
+          lastPushAt = performance.now();
+          push();
+        }, wait);
+      }
+    };
+
+    throttledPush();
     const unsubscribeStore = usePlayerStore.subscribe((state, prevState) => {
       const jumped = Math.abs(state.currentTime - prevState.currentTime) > HOST_SEEK_JUMP_SECONDS;
       if (state.currentSong?.slug !== prevState.currentSong?.slug || state.isPlaying !== prevState.isPlaying || jumped) {
-        push();
+        throttledPush();
       }
     });
-    const heartbeat = setInterval(push, HEARTBEAT_MS);
+    const heartbeat = setInterval(throttledPush, HEARTBEAT_MS);
     return () => {
       unsubscribeStore();
       clearInterval(heartbeat);
+      clearTimeout(trailing);
       // The host leaving the room (Leave button, navigating away, ...) ends
       // the party: flag it so the lyrics-page bubble disappears right away
       // instead of lingering until its heartbeat times out. Guests are
@@ -213,7 +236,12 @@ export function usePartySync(partyId, role, displayName) {
     const now = Date.now();
     if (now - lastSendRef.current < 400) return;
     lastSendRef.current = now;
+    // Guests chat as a silent anonymous account so rules can require auth and
+    // tie each message to a uid (see lib/ensureAuth.js).
+    const author = await ensureFirebaseUser();
+    if (!author) return;
     await addDoc(collection(db, 'parties', partyId, 'messages'), {
+      uid: author.uid,
       name: displayName || 'Guest',
       text: trimmed.slice(0, 500),
       createdAt: serverTimestamp(),

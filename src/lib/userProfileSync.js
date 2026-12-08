@@ -11,7 +11,7 @@ import { db } from '@/firebase';
  * merge:true keeps follows/likes and other fields stored on the same doc.
  */
 export async function syncUserProfile(firebaseUser) {
-  if (!firebaseUser) return;
+  if (!firebaseUser || firebaseUser.isAnonymous) return;
   try {
     await setDoc(
       doc(db, 'users', firebaseUser.uid),

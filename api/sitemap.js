@@ -47,6 +47,10 @@ async function indexedSlugs() {
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export default async function handler(request, response) {
+  if (process.env.SITE_NOINDEX === 'true') {
+    response.status(404).send('Sitemap disabled');
+    return;
+  }
   const host = request.headers['x-forwarded-host'] || request.headers.host;
   const base = `https://${host}`;
   const local = staticSlugs();

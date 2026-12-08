@@ -1,5 +1,6 @@
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/firebaseFirestore';
+import { ensureFirebaseUser } from '@/lib/ensureAuth';
 
 const HOST_FLAG_PREFIX = 'juowmusic-party-host-';
 
@@ -27,9 +28,13 @@ export function isHostOfParty(partyId) {
  * Creates a new Listening Party room seeded with whatever's currently
  * playing, and returns its ID (used to build the `/party/:id` share link).
  */
-export async function createParty({ song, isPlaying, position, hostName, hostUid }) {
+export async function createParty({ song, isPlaying, position, hostName }) {
+  // A room always has an owner Firestore can verify: the signed-in account, or a
+  // silent anonymous one for visitors who haven't registered (lib/ensureAuth.js).
+  const owner = await ensureFirebaseUser();
+  if (!owner) throw new Error('Could not start a room: sign-in is unavailable.');
   const docRef = await addDoc(collection(db, 'parties'), {
-    hostUid: hostUid ?? null,
+    hostUid: owner.uid,
     hostName: hostName || 'Host',
     song: song
       ? {
