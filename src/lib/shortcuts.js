@@ -8,7 +8,7 @@ export const SHORTCUTS = [
   { keys: ['F'], label: 'Full screen' },
   { keys: ['-'], label: 'Crossfade' },
   { keys: ['.'], label: 'Minimize' },
-  { keys: ['Shift', 'D'], label: 'Toggle dark mode' },
+  { keys: ['Ctrl', 'M'], label: 'Switch theme (light / dark / default)' },
 ];
 
 export const SHOW_SHORTCUTS_EVENT = 'juow:show-shortcuts';

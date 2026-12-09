@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useTheme } from '@/components/ThemeProvider';
 import { searchAll } from '@/data/songs';
 import { usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
@@ -22,6 +23,7 @@ import { handleImageError } from '@/lib/imageFallback';
 /** `fixedLook`: keep the dark dropdown regardless of light/dark mode (the
  * header on /lyrics and /artist, and over the Home hero photo). */
 export default function SearchBox({ fixedLook = true }) {
+  const glass = useTheme().theme === 'default';
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -176,9 +178,11 @@ export default function SearchBox({ fixedLook = true }) {
             style={{ transformOrigin: 'top right' }}
             className={cn(
               'absolute right-0 top-[calc(100%+0.75rem)] w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-[2px] border text-juow-soft shadow-2xl',
-              fixedLook
-                ? 'border-white/10 bg-black [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]'
-                : 'border-page-fg/10 bg-page',
+              glass
+                ? 'border-white/15 bg-[#0b1220]/70 backdrop-blur-2xl [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]'
+                : fixedLook
+                  ? 'border-white/10 bg-black [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]'
+                  : 'border-page-fg/10 bg-page',
             )}
           >
             <div className="max-h-72 overflow-y-auto">

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import Select from '@/components/admin/Select';
 
 const btn =
   'inline-flex size-8 items-center justify-center rounded-[3px] border border-border text-foreground transition-colors hover:border-juow-accent disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-border';
@@ -34,20 +35,16 @@ export default function Pagination({ page, pageCount, onChange, pageSize, onPage
         <span>
           {from}–{to} of {total}
         </span>
-        <label className="inline-flex items-center gap-1.5">
+        <div className="inline-flex items-center gap-1.5">
           Rows
-          <select
+          <Select
             value={pageSize}
-            onChange={(e) => onPageSize(Number(e.target.value))}
-            className="h-8 rounded-[3px] border border-input bg-transparent px-1.5 text-xs text-foreground outline-none"
-          >
-            {pageSizes.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(v) => onPageSize(Number(v))}
+            options={pageSizes.map((n) => [n, String(n)])}
+            className="w-20"
+            aria-label="Rows per page"
+          />
+        </div>
       </div>
 
       {pageCount > 1 && (

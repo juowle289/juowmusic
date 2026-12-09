@@ -766,7 +766,7 @@ export default function GlobalAudioPlayer() {
                 exit={{ opacity: 0 }}
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}
                 className={cn(
-                  "fixed inset-x-3 bottom-3 z-50 flex h-[4.5rem] items-center gap-1.5 rounded-[2px] border border-ui-fg/10 bg-ui/85 p-0 pr-1 shadow-[0_8px_28px_rgba(0,0,0,0.16)] backdrop-blur-2xl sm:inset-x-[10%] sm:bottom-[6%] sm:h-[4.25rem] sm:gap-3 sm:rounded-[2px] sm:border-black/80 sm:bg-white/40 sm:p-0 sm:pr-2 sm:shadow-[0.1em_0.2em_0.8em_rgba(0,0,0,0.25)] sm:backdrop-blur-md",
+                  "fixed inset-x-3 bottom-3 z-50 flex h-[4.5rem] items-center gap-1.5 rounded-[2px] border border-ui-fg/15 bg-ui/85 p-0 pr-1 shadow-[0_8px_28px_rgba(0,0,0,0.16)] backdrop-blur-2xl sm:inset-x-[10%] sm:bottom-[6%] sm:h-[4.25rem] sm:gap-3 sm:rounded-[2px] sm:border-ui-fg/30 sm:bg-ui/75 sm:p-0 sm:pr-2 sm:shadow-[0.1em_0.2em_0.8em_rgba(0,0,0,0.25)] [html.glass_&]:border-white/20 [html.glass_&]:bg-white/[0.08] [html.glass_&]:text-white [html.glass_&]:shadow-[0_8px_32px_rgba(0,0,0,0.4)] [html.glass_&]:backdrop-blur-2xl sm:[html.glass_&]:border-white/20 sm:[html.glass_&]:bg-white/[0.08]",
                   NO_CALLOUT,
                 )}
                 onTouchStart={handleBarTouchStart}

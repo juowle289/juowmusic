@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, Copy, LogOut } from 'lucide-react';
+import { Check, Copy, LogOut, QrCode } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { usePartySync } from '@/hooks/usePartySync';
 import usePartyConductor from '@/hooks/usePartyConductor';
@@ -11,6 +11,7 @@ import ReactionLayer from '@/components/party/ReactionLayer';
 import NowPlaying from '@/components/party/NowPlaying';
 import QueuePanel from '@/components/party/QueuePanel';
 import ChatPanel from '@/components/party/ChatPanel';
+import ShareRoomModal from '@/components/party/ShareRoomModal';
 import { isHostOfParty } from '@/lib/party';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { cn } from '@/lib/utils';
@@ -36,6 +37,7 @@ export default function PartyPage() {
   const [nicknameInput, setNicknameInput] = useState('');
   const [tab, setTab] = useState('queue'); // mobile only: 'queue' | 'chat'
   const [copied, setCopied] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const { party, messages, sendMessage } = usePartySync(partyId, role, displayName);
   const { members, events, sendReaction } = usePartyExtras(partyId, displayName, role);
@@ -103,6 +105,9 @@ export default function PartyPage() {
             <button type="button" onClick={copyLink} className={btn}>
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? 'Link copied' : 'Invite link'}
             </button>
+            <button type="button" onClick={() => setShareOpen(true)} className={btn} aria-label="Share room QR code" title="Share / QR code">
+              <QrCode className="size-3.5" /> QR
+            </button>
             <button type="button" onClick={leaveParty} className={btn}>
               <LogOut className="size-3.5" /> Leave
             </button>
@@ -156,6 +161,7 @@ export default function PartyPage() {
 
         <SyncDiagnostics role={role} party={party} />
       </div>
+      <ShareRoomModal open={shareOpen} onClose={() => setShareOpen(false)} />
     </div>
   );
 }

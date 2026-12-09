@@ -573,7 +573,48 @@ html:not(.dark) body:has(.themed) {
    and translucent, blurred surfaces. `html.glass` is set by ThemeProvider. */
 html.glass {
   --ui: #0d1526;
-  --detail-card: #141b2b;
+  --detail-card: rgba(255, 255, 255, 0.07);
+  /* /artist and /lyrics: the body is a see-through glass panel over the blobs
+     (set on `main` below), with solid white text so nothing is dimmed. */
+  --detail-bg: transparent;
+  --detail-fg: #ffffff;
+}
+html.glass .artist-page {
+  --detail-bg: transparent;
+  --detail-card: rgba(255, 255, 255, 0.07);
+}
+html.glass .artist-page,
+html.glass .lyric-page {
+  background: transparent;
+  color: #ffffff;
+}
+/* Readable frosted panel behind the page content (the blobs alone are too busy
+   to read text on). The hero above keeps its own gradient. */
+html.glass .artist-page main,
+html.glass .lyric-page main {
+  background: rgba(6, 10, 22, 0.58);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  backdrop-filter: blur(22px) saturate(1.2);
+}
+html.glass .artist-page [class*="bg-detail-card"],
+html.glass .lyric-page [class*="bg-detail-card"] {
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+/* Song pages carry their own dark accent colours (dark blue/red on white);
+   on glass they would vanish, so use the site's yellow accent instead. */
+html.glass .lyric b,
+html.glass .lyric q {
+  color: #feec93;
+}
+html.glass .lyric-page :is(.about, .QapsA, .comments) {
+  border-bottom-color: rgba(254, 236, 147, 0.55);
+}
+/* Translucent footer / header surfaces keep their text bright. */
+html.glass footer,
+html.glass header {
+  color: #f5f5fc;
 }
 html.glass .themed {
   --page: transparent;
