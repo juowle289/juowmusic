@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import Field from '@/components/admin/Field';
+import Select from '@/components/admin/Select';
 import FileUploadField from '@/components/admin/FileUploadField';
 
 const EMPTY_TRACK = { title: '', img: '', aboutText: '', achievements: [] };
@@ -55,18 +56,12 @@ export default function TopTrackField({ value, onChange, songs = [] }) {
     <div className="space-y-5">
       {songs.length > 0 && (
         <Field label="Fill from one of this artist's songs" hint="Copies the song's title and cover art - you can still edit them.">
-          <select
+          <Select
             value=""
-            onChange={(e) => fillFromSong(e.target.value)}
-            className="h-8 w-full rounded-[2px] border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <option value="">Choose a song…</option>
-            {songs.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.songTitle || s.id}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => fillFromSong(v)}
+            placeholder="Choose a song…"
+            options={songs.map((s) => [s.id, s.songTitle || s.id])}
+          />
         </Field>
       )}
 

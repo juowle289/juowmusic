@@ -39,10 +39,16 @@ export default function ThemeProvider({ children, defaultTheme = 'dark' }) {
   }, [theme]);
 
   const setTheme = (next) => setThemeState(MODES.includes(next) ? next : 'dark');
-  // Header / Shift+D: light <-> dark (from the glass look it goes to light).
+  // Admin's single button: light <-> dark (from the glass look it goes to light).
   const toggleTheme = () => setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
+  // Ctrl+M: light -> dark -> default (glass) -> light ...
+  const cycleTheme = () => setThemeState((prev) => MODES[(MODES.indexOf(prev) + 1) % MODES.length]);
 
-  return <ThemeContext.Provider value={{ theme, isDark: theme !== 'light', setTheme, toggleTheme }}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={{ theme, isDark: theme !== 'light', isGlass: theme === 'default', setTheme, toggleTheme, cycleTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  );
 }
 
 export function useTheme() {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Keyboard, LogOut, Menu, Moon, Settings, Sun, User, X } from "lucide-react";
+import { Droplet, Keyboard, LogOut, Menu, Moon, Settings, Sun, User, X } from "lucide-react";
 import { SHOW_SHORTCUTS_EVENT } from "@/lib/shortcuts";
 import SearchBox from "@/components/SearchBox";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,43 @@ function useScrolledPast(px) {
   return past;
 }
 
+const THEME_OPTIONS = [
+  ["light", "Light", Sun],
+  ["dark", "Dark", Moon],
+  ["default", "Default", Droplet],
+];
+
+/** Light / Dark / Default (frosted glass) picker - Ctrl+M cycles through them. */
+function ThemeSwitch({ theme, onChange }) {
+  return (
+    <div className="px-3 py-2.5">
+      <p className="mb-1.5 flex items-center justify-between text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-juow-soft/60">
+        Theme <span className="normal-case tracking-normal">Ctrl + M</span>
+      </p>
+      <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-1">
+        {THEME_OPTIONS.map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={theme === id}
+            onClick={() => onChange(id)}
+            className={cn(
+              "flex flex-col items-center gap-0.5 rounded-[2px] border px-1 py-1.5 text-[0.68rem] font-medium transition-colors",
+              theme === id
+                ? "border-juow-accent bg-juow-accent text-black"
+                : "border-juow-soft/20 text-juow-soft hover:border-juow-accent hover:text-juow-accent",
+            )}
+          >
+            <Icon className="size-4" />
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function AppHeader({ variant = "home", menuItems = [], heroId = null, homeMenu = false }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -49,7 +86,8 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
   const lyricMatch = useMatch('/lyrics/:slug');
   const artistMatch = useMatch('/artist/:slug');
   const profileMatch = useMatch('/profile');
-  const { theme, isDark, toggleTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
+  const glass = theme === "default";
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -91,18 +129,19 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
   // underline, search bar etc. follow without touching each class. Panels that
   // keep their own black background re-set the tokens (see HEADER_PANEL_TOKENS).
   const headerTheme = useHeaderThemeStore((s) => s.theme);
-  const themed = (isLyric || isArtist) && headerTheme ? headerTheme : null;
+  // Default (glass) mode ignores the song/artist color: the header is frosted glass everywhere.
+  const themed = !glass && (isLyric || isArtist) && headerTheme ? headerTheme : null;
 
   // Light/dark mode only re-skins Home, Explore and Profile. Elsewhere (and
   // over the Home hero photo, before the page is scrolled) the header keeps
   // its dark look, so the dropdowns stay dark too.
   const themedRoute = isHome || Boolean(exploreActive) || Boolean(profileMatch);
   const fixedLook = !themedRoute || (isHome && !scrolled);
-  const panelClass = fixedLook
-    ? "border-white/10 bg-black [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]"
-    : "border-page-fg/10 bg-page";
-  const ThemeIcon = isDark ? Sun : Moon;
-  const themeLabel = isDark ? "Light mode" : "Dark mode";
+  const panelClass = glass
+    ? "border-white/15 bg-[#0b1220]/70 backdrop-blur-2xl [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]"
+    : fixedLook
+      ? "border-white/10 bg-black [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]"
+      : "border-page-fg/10 bg-page";
   // /artist: transparent over the hero at first; the avatar color fills the
   // header only after scrolling down to about the avatar. (/lyrics keeps its
   // color from the start - its hero is a flat color of its own.)
@@ -223,13 +262,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
                   >
                     <Keyboard className="size-4" /> Keyboard shortcuts
                   </button>
-                  <button
-                    type="button"
-                    onClick={toggleTheme}
-                    className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-juow-soft transition-colors hover:bg-juow-accent hover:text-black"
-                  >
-                    <ThemeIcon className="size-4" /> {themeLabel}
-                  </button>
+                  <ThemeSwitch theme={theme} onChange={setTheme} />
                   <button
                     type="button"
                     onClick={async () => {
@@ -336,13 +369,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
               >
                 <Keyboard className="size-4" /> Keyboard shortcuts
               </button>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="flex items-center gap-2 text-lg text-juow-soft hover:text-juow-accent"
-              >
-                <ThemeIcon className="size-4" /> {themeLabel}
-              </button>
+              <ThemeSwitch theme={theme} onChange={setTheme} />
               <button
                 type="button"
                 onClick={async () => {

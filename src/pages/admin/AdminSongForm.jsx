@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Select from '@/components/admin/Select';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, ExternalLink, Eye, Loader2, Save, Timer, Undo2 } from 'lucide-react';
 import { artistsAdmin, pruneRows, songsAdmin, toMillis } from '@/lib/adminData';
@@ -376,14 +377,11 @@ function SongFormInner({ id }) {
               <GenreSelect value={form.genre} onChange={(v) => set('genre', v)} />
             </Field>
             <Field label="Status" hint="Drafts are hidden from the public site and search.">
-              <select
+              <Select
                 value={form.status}
-                onChange={(e) => set('status', e.target.value)}
-                className="h-8 w-full rounded-[2px] border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <option value="published">Published</option>
-                <option value="draft">Draft</option>
-              </select>
+                onChange={(v) => set('status', v)}
+                options={[['published', 'Published'], ['draft', 'Draft']]}
+              />
             </Field>
           </div>
           <Field

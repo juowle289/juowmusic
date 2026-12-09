@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { useTheme } from "@/components/ThemeProvider";
 import { handleImageError } from "@/lib/imageFallback";
 
 function FacebookIcon(props) {
@@ -68,11 +69,20 @@ const LEGAL_LINKS = [
  *   own color instead of a generic, disconnected block at the bottom.
  */
 export default function SiteFooter({ dark = false, accent, className }) {
+  // Default (glass) mode: a frosted, transparent footer everywhere - the
+  // accent only tints the link hover color instead of washing the background.
+  const glass = useTheme().theme === "default";
   return (
     <footer
-      className={cn("relative z-[1] border-t border-page-fg/10 text-juow-soft", dark && !accent && "bg-page", className)}
+      className={cn(
+        "relative z-[1] border-t border-page-fg/10 text-juow-soft",
+        glass ? "border-white/10 bg-white/[0.04] text-white backdrop-blur-xl" : dark && !accent && "bg-page",
+        className,
+      )}
       style={
-        accent
+        accent && glass
+          ? { '--footer-accent': accent }
+          : accent
           ? {
               '--footer-accent': accent,
               borderTopColor: `${accent}33`,

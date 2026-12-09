@@ -8,6 +8,7 @@ import Pagination from '@/components/admin/Pagination';
 import BulkBar from '@/components/admin/BulkBar';
 import StatusBadge from '@/components/admin/StatusBadge';
 import Toolbar, { FilterSelect } from '@/components/admin/Toolbar';
+import ImportExportDialog from '@/components/admin/ImportExportDialog';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 
@@ -51,6 +52,7 @@ export default function AdminArtistsList() {
   const [selected, setSelected] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [dataOpen, setDataOpen] = useState(false);
 
   function load() {
     setLoadError('');
@@ -308,9 +310,9 @@ export default function AdminArtistsList() {
         canClear={filtersActive}
         onClear={clearFilters}
         actions={
-          <Link to="/admin/data?type=artists" className="inline-flex h-8 items-center gap-1.5 rounded-[3px] border border-border px-3 text-xs font-medium text-foreground hover:border-juow-accent">
+          <button type="button" onClick={() => setDataOpen(true)} className="inline-flex h-8 items-center gap-1.5 rounded-[3px] border border-border px-3 text-xs font-medium text-foreground transition-colors hover:border-juow-accent">
             <ArrowLeftRight className="size-3.5" /> Import / Export
-          </Link>
+          </button>
         }
       >
         <FilterSelect label="Status" value={status} onChange={setStatus} options={[['all', 'All'], ['published', 'Published'], ['draft', 'Draft']]} />
@@ -367,6 +369,7 @@ export default function AdminArtistsList() {
         onDelete={() => runBulk('delete')}
         busy={bulkBusy}
       />
+      {dataOpen && <ImportExportDialog kind="artists" onClose={() => setDataOpen(false)} onImported={load} />}
     </div>
   );
 }

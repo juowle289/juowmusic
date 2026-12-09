@@ -1,23 +1,14 @@
 import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import Select from '@/components/admin/Select';
 
 /** One filter dropdown with a visible label (Status, Source, Issues...). */
 export function FilterSelect({ label, value, onChange, options }) {
   return (
-    <label className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1">
       <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-8 min-w-32 rounded-[3px] border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring"
-      >
-        {options.map(([id, text]) => (
-          <option key={id} value={id}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
+      <Select value={value} onChange={onChange} options={options} className="min-w-32" aria-label={label} />
+    </div>
   );
 }
 

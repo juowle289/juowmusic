@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
+import Select from '@/components/admin/Select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { SOCIAL_PLATFORMS } from '@/data/socialPlatforms';
@@ -30,17 +31,12 @@ export default function LinksField({ label, value, onChange }) {
       <div className="space-y-2">
         {items.map((item, i) => (
           <div key={i} className="flex items-center gap-2">
-            <select
+            <Select
               value={item.platform}
-              onChange={(e) => update(i, 'platform', e.target.value)}
-              className="h-8 w-36 shrink-0 rounded-[2px] border border-input bg-transparent px-2 text-sm text-foreground outline-none"
-            >
-              {SOCIAL_PLATFORMS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => update(i, 'platform', v)}
+              className="w-40 shrink-0"
+              options={SOCIAL_PLATFORMS.map((p) => [p.id, p.label])}
+            />
             <Input value={item.url} onChange={(e) => update(i, 'url', e.target.value)} placeholder="https://..." />
             <Button type="button" variant="ghost" size="icon" onClick={() => remove(i)} className="shrink-0 hover:text-destructive" aria-label="Remove">
               <Trash2 className="size-4" />

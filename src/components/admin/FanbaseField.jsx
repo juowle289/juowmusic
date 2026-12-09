@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
+import Select from '@/components/admin/Select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { FANBASE_PLATFORMS } from '@/data/socialPlatforms';
@@ -35,22 +36,16 @@ export default function FanbaseField({ value, onChange }) {
       <div className="space-y-2">
         {items.map((item, i) => (
           <div key={i} className="flex items-center gap-2">
-            <select
+            <Select
               value={item.platform}
-              onChange={(e) => {
-                const preset = FANBASE_PLATFORMS.find((p) => p.platform === e.target.value);
-                update(i, 'platform', e.target.value);
+              onChange={(v) => {
+                const preset = FANBASE_PLATFORMS.find((p) => p.platform === v);
+                update(i, 'platform', v);
                 if (preset && !item.label) update(i, 'label', preset.defaultLabel);
               }}
-              className="h-8 w-32 shrink-0 rounded-[2px] border border-input bg-transparent px-2 text-sm text-foreground outline-none"
-            >
-              <option value={item.platform}>{item.platform}</option>
-              {availablePlatforms.map((p) => (
-                <option key={p.platform} value={p.platform}>
-                  {p.platform}
-                </option>
-              ))}
-            </select>
+              className="w-36 shrink-0"
+              options={[item.platform, ...availablePlatforms.map((p) => p.platform)].filter((v, k, arr) => arr.indexOf(v) === k).map((v) => [v, v])}
+            />
             <Input value={item.number} onChange={(e) => update(i, 'number', e.target.value)} placeholder="86.6M" className="w-28" />
             <Input value={item.label} onChange={(e) => update(i, 'label', e.target.value)} placeholder="Monthly Listeners" />
             <Button type="button" variant="ghost" size="icon" onClick={() => remove(i)} className="shrink-0 hover:text-destructive" aria-label="Remove">
