@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Play, X } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Play, X } from 'lucide-react';
 import SiteFooter from '@/components/SiteFooter';
 import Loader from '@/components/Loader';
 import SweepButton from '@/components/SweepButton';
 import PlaylistCarousel from '@/components/PlaylistCarousel';
+import Select from '@/components/admin/Select';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import emailjs from '@emailjs/browser';
@@ -86,55 +87,84 @@ const FAV_SONGS = [
   },
 ];
 
-/**
- * Scroll-reveal variants, reimplementing the original site's CSS
- * `animation-timeline: view()` keyframes (textAppear / scale / translateX /
- * textY / textX in css/home.css) with Framer Motion's whileInView instead.
- * `animation-timeline: view()` is a very new CSS feature with limited
- * cross-browser support - whileInView (backed by IntersectionObserver) gives
- * the same "fades/slides in as you scroll to it, fades back out as you
- * scroll away" feel everywhere.
- */
-const VARIANTS = {
-  textAppear: {
-    hidden: { opacity: 0, letterSpacing: '0.5em' },
-    visible: { opacity: 1, letterSpacing: '0em', transition: { duration: 0.7, ease: 'easeOut' } },
-  },
-  scale: {
-    hidden: { opacity: 0, scale: 0.8 },
-    visible: { opacity: 1, scale: 1, transition: { duration: 0.5, ease: 'easeOut' } },
-  },
-  slideLeft: {
-    hidden: { opacity: 0, x: -80 },
-    visible: { opacity: 1, x: 0, transition: { duration: 0.6, ease: 'easeOut' } },
-  },
-  slideRight: {
-    hidden: { opacity: 0, x: 80 },
-    visible: { opacity: 1, x: 0, transition: { duration: 0.6, ease: 'easeOut' } },
-  },
-  textY: {
-    hidden: { opacity: 0, y: -14 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: 'easeOut' } },
-  },
-  textX: {
-    hidden: { opacity: 0, x: -14 },
-    visible: { opacity: 1, x: 0, transition: { duration: 0.5, ease: 'easeOut' } },
-  },
-};
+const EASE = [0.22, 1, 0.36, 1];
 
-/** Wraps children with a whileInView reveal animation. Re-plays every time the
- * element scrolls back into view, matching the original's scroll-linked feel. */
-function Reveal({ variant = 'scale', className, delay = 0, as: Component = motion.div, ...props }) {
+const CONTACT_SUBJECTS = [
+  ['Feedback', 'Feedback on the site'],
+  ['Bug report', "Something's broken"],
+  ['Feature request', 'Feature request'],
+  ['Business inquiry', 'Business / collab inquiry'],
+  ['Other', 'Other'],
+];
+
+/** Fade + rise on first scroll into view (plays once - replaying on every
+ * pass felt jumpy). */
+function Reveal({ className, delay = 0, y = 28, as: Component = motion.div, ...props }) {
   return (
     <Component
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: false, amount: 0.3 }}
-      variants={VARIANTS[variant]}
-      transition={{ delay }}
+      initial={{ opacity: 0, y }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.2 }}
+      transition={{ duration: 0.8, ease: EASE, delay }}
       className={className}
       {...props}
     />
+  );
+}
+
+/** Headline whose words slide up out of a mask, one after another. */
+function SplitHeading({ text, as: Tag = 'h2', className, delay = 0, ...props }) {
+  return (
+    <Tag className={cn('flex flex-wrap gap-x-[0.26em]', className)} aria-label={text} {...props}>
+      {text.split(' ').map((word, i) => (
+        <span key={`${word}-${i}`} aria-hidden className="inline-block overflow-hidden pb-[0.1em] align-bottom">
+          <motion.span
+            className="inline-block"
+            initial={{ y: '115%' }}
+            whileInView={{ y: 0 }}
+            viewport={{ once: true, amount: 0.6 }}
+            transition={{ duration: 0.85, ease: EASE, delay: delay + i * 0.08 }}
+          >
+            {word}
+          </motion.span>
+        </span>
+      ))}
+    </Tag>
+  );
+}
+
+function SectionEyebrow({ n, children }) {
+  return (
+    <Reveal className="flex items-center gap-4 text-xs font-semibold uppercase tracking-[0.3em] text-juow-accent" y={12}>
+      <span className="tabular-nums">{n}</span>
+      <span className="h-px w-14 bg-juow-accent/60" />
+      <span>{children}</span>
+    </Reveal>
+  );
+}
+
+/** Slowly spinning record, used as decoration. */
+function Vinyl({ className, label = '#feec93' }) {
+  return (
+    <div
+      aria-hidden
+      className={cn('pointer-events-none relative rounded-full', className)}
+      style={{
+        background: 'repeating-radial-gradient(circle at center, #0a0a0a 0 2px, #171717 2px 4px)',
+        boxShadow: '0 24px 70px rgba(0,0,0,0.55), inset 0 0 0 2px rgba(255,255,255,0.05)',
+      }}
+    >
+      <div
+        className="absolute inset-0 animate-[spin_22s_linear_infinite] rounded-full"
+        style={{
+          background:
+            'conic-gradient(from 0deg, transparent 0 14%, rgba(255,255,255,0.13) 20%, transparent 27% 64%, rgba(255,255,255,0.13) 70%, transparent 77%)',
+        }}
+      >
+        <span className="absolute inset-[35%] rounded-full" style={{ background: label }} />
+        <span className="absolute inset-[48.5%] rounded-full bg-black" />
+      </div>
+    </div>
   );
 }
 
@@ -190,7 +220,7 @@ function YouTubeFacade({ embed, title, isActive, onPlay, onStop }) {
 
   if (isActive) {
     return (
-      <div className="group relative aspect-video w-full max-w-full md:w-[640px]">
+      <div className="group relative aspect-video w-full max-w-full">
         <iframe
           title={title}
           src={playSrc}
@@ -219,7 +249,7 @@ function YouTubeFacade({ embed, title, isActive, onPlay, onStop }) {
       type="button"
       onClick={onPlay}
       aria-label={`Play ${title}`}
-      className="group relative aspect-video w-full max-w-full overflow-hidden border border-juow-accent bg-black md:w-[640px]"
+      className="group relative aspect-video w-full max-w-full overflow-hidden border border-juow-accent bg-black"
     >
       <img
         src={posterSrc}
@@ -279,18 +309,36 @@ export default function HomePage() {
   const [submitted, setSubmitted] = useState(false);
   const [contactSubmitting, setContactSubmitting] = useState(false);
   const [contactError, setContactError] = useState('');
+  const [subject, setSubject] = useState('');
   const [continueTrack, setContinueTrack] = useState(null);
   const [singerIndex, setSingerIndex] = useState(0);
   const [bannerIndex, setBannerIndex] = useState(0);
+  const [trackIndex, setTrackIndex] = useState(0);
   const [activeFavSong, setActiveFavSong] = useState(null);
   const playSong = usePlayerStore((s) => s.playSong);
   const activeSlug = usePlayerStore((s) => s.currentSong?.slug);
+  const reduce = useReducedMotion();
 
   const banner = HERO_BANNERS[bannerIndex];
   const singer = RECOMMENDED_ARTISTS[singerIndex];
+  const track = FAV_SONGS[trackIndex];
+  const pad = (n) => String(n + 1).padStart(2, '0');
 
-  // "Who is this artist?" slideshow - cycles the portrait + gold name
-  // together on a timer through the recommended artists.
+  // Hero parallax: the video drifts and zooms a little, the title lifts and fades.
+  const { scrollY } = useScroll();
+  const videoY = useTransform(scrollY, [0, 900], [0, reduce ? 0 : 140]);
+  const videoScale = useTransform(scrollY, [0, 900], [1, reduce ? 1 : 1.12]);
+  const captionY = useTransform(scrollY, [0, 600], [0, reduce ? 0 : -80]);
+  const captionOpacity = useTransform(scrollY, [0, 520], [1, 0]);
+  const marqueeNames = useMemo(() => RECOMMENDED_ARTISTS.map((a) => a.name), []);
+
+  const stepBanner = (dir) => setBannerIndex((i) => (i + dir + HERO_BANNERS.length) % HERO_BANNERS.length);
+  const pickTrack = (i) => {
+    setActiveFavSong(null); // stops whatever was playing - the old iframe unmounts
+    setTrackIndex(i);
+  };
+
+  // "Who is this artist?" slideshow - cycles the portrait + name together.
   useEffect(() => {
     const id = setInterval(() => {
       setSingerIndex((i) => (i + 1) % RECOMMENDED_ARTISTS.length);
@@ -315,11 +363,16 @@ export default function HomePage() {
     e.preventDefault();
     setContactError('');
 
+    if (!subject) {
+      setContactError('Please choose what this is about.');
+      return;
+    }
+
     const form = e.target;
     const payload = {
       user_name: form.name.value.trim(),
       user_email: form.email.value.trim(),
-      subject: form.subject.value,
+      subject,
       message: form.message.value.trim(),
     };
 
@@ -333,6 +386,7 @@ export default function HomePage() {
       // match the variable names used inside that template's content.
       await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_CONTACT_TEMPLATE_ID, payload, { publicKey: EMAILJS_PUBLIC_KEY });
       setSubmitted(true);
+      setSubject('');
       form.reset();
     } catch (error) {
       console.error('[juowmusic] Contact form failed to send:', error);
@@ -342,12 +396,16 @@ export default function HomePage() {
     }
   };
 
+  const underlineField =
+    'h-12 rounded-none border-0 border-b border-page-fg/25 bg-transparent px-0 text-base text-juow-soft shadow-none placeholder:text-page-fg/40 focus-visible:border-juow-accent focus-visible:ring-0';
+
   return (
     <div className="pb-28">
       <Loader minDuration={1600} />
 
-      <section className="relative w-full overflow-hidden">
-        <div className="relative h-[50vh] w-full md:h-screen">
+      {/* ---------------------------------------------------------------- HERO */}
+      <section className="theme-fixed relative h-[100svh] min-h-[600px] w-full overflow-hidden bg-black text-white [--color-juow-accent:#feec93] [--color-juow-soft:#f5f5fc] [--page-fg:#fff]">
+        <motion.div style={{ y: videoY, scale: videoScale }} className="absolute inset-0 will-change-transform">
           <AnimatePresence initial={false}>
             <motion.div
               key={banner.id}
@@ -355,7 +413,7 @@ export default function HomePage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.7, ease: 'easeInOut' }}
+              transition={{ duration: 0.9, ease: 'easeInOut' }}
             >
               <video
                 src={banner.video}
@@ -363,78 +421,119 @@ export default function HomePage() {
                 muted
                 loop
                 playsInline
-                className="h-full w-full object-cover md:-mt-[4.3rem]"
+                className="size-full object-cover"
                 onLoadedMetadata={(e) => {
                   if (banner.startAt) e.currentTarget.currentTime = banner.startAt;
                 }}
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+            </motion.div>
+          </AnimatePresence>
+        </motion.div>
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-black/45" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/55 via-transparent to-transparent" />
 
-              {/* figcaption font-size cascades in the original (4em container, h1 at
-                  2.2em of that = ~8.8em/141px on desktop) - reproduced directly with
-                  explicit sizes here since Tailwind classes don't cascade em-on-em.
-                  Below `sm` (mobile) the title is allowed to wrap, with a fluid
-                  `clamp()` size so long titles shrink to keep fitting the viewport.
-                  From `sm` up it must stay on a single line - `whitespace-nowrap`
-                  plus `break-words` only applying pre-`sm` guarantees that. */}
-              <figcaption className="absolute inset-x-0 top-[30%] px-6 text-center text-white sm:inset-x-auto sm:left-[10%] sm:max-w-2xl sm:px-0 sm:text-left">
-                <h1 className="max-w-full break-words font-[family-name:var(--font-display)] text-[clamp(2.25rem,11vw,3.75rem)] font-bold leading-[0.95] sm:whitespace-nowrap sm:text-8xl md:text-[8.8em]">
-                  {banner.title}
-                </h1>
-                <h6 className="mt-2 text-xl font-thin sm:text-2xl md:text-[2.8em]">
-                  <span className="text-juow-accent">|</span>{' '}
-                  {banner.artistTo ? (
-                    <Link
-                      to={banner.artistTo}
-                      className="font-[family-name:var(--font-anton)] font-bold hover:text-juow-accent hover:underline"
-                    >
-                      {banner.artist}
-                    </Link>
-                  ) : (
-                    <span className="font-[family-name:var(--font-anton)] font-bold">{banner.artist}</span>
-                  )}
-                </h6>
-                <SweepButton
-                  as={Link}
-                  to={banner.listenTo}
-                  className="mt-6 border-2 border-juow-accent bg-black/60 px-4 py-2 font-[family-name:var(--font-anton)] text-xs font-bold uppercase tracking-widest text-white transition-shadow duration-300 hover:shadow-[0_0_18px_4px_rgba(254,236,147,0.55)] md:mt-8"
-                >
-                  Listen Now
-                </SweepButton>
-              </figcaption>
+        {/* Spinning record peeking in from the bottom-right corner. */}
+        <motion.div
+          initial={{ opacity: 0, x: 80, rotate: -20 }}
+          animate={{ opacity: 1, x: 0, rotate: 0 }}
+          transition={{ duration: 1.2, ease: EASE, delay: 0.6 }}
+          className="absolute -bottom-40 -right-32 hidden lg:block"
+        >
+          <Vinyl className="size-[30rem]" />
+        </motion.div>
+
+        <motion.div
+          style={{ y: captionY, opacity: captionOpacity }}
+          className="relative z-10 flex h-full flex-col justify-end px-5 pb-28 sm:px-10 md:pb-20 lg:px-16"
+        >
+          <motion.p
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.7, ease: EASE, delay: 0.3 }}
+            className="mb-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.32em] text-juow-accent"
+          >
+            <span className="h-px w-10 bg-juow-accent" /> Featured
+            <span className="tabular-nums text-white/60">
+              {pad(bannerIndex)} / {pad(HERO_BANNERS.length - 1)}
+            </span>
+          </motion.p>
+
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={banner.id}
+              initial={{ opacity: 0, y: 40 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -24 }}
+              transition={{ duration: 0.55, ease: EASE }}
+            >
+              <h1 className="max-w-[16ch] break-words font-[family-name:var(--font-display)] text-[clamp(3.25rem,12.5vw,11.5rem)] font-bold uppercase leading-[0.86] tracking-tight sm:max-w-none">
+                {banner.title}
+              </h1>
+              <p className="mt-5 flex items-center gap-3 text-xl sm:text-3xl">
+                <span className="h-[3px] w-12 bg-juow-accent sm:w-16" />
+                {banner.artistTo ? (
+                  <Link to={banner.artistTo} className="font-[family-name:var(--font-anton)] tracking-wide transition-colors hover:text-juow-accent">
+                    {banner.artist}
+                  </Link>
+                ) : (
+                  <span className="font-[family-name:var(--font-anton)] tracking-wide">{banner.artist}</span>
+                )}
+              </p>
             </motion.div>
           </AnimatePresence>
 
-          {/* One dot per banner, centered under the banner text. */}
-          <div
-            role="tablist"
-            aria-label="Featured banners"
-            className="absolute inset-x-0 bottom-24 z-10 flex justify-center gap-1 md:bottom-32"
-          >
-            {HERO_BANNERS.map((b, i) => (
-              <button
-                key={b.id}
-                type="button"
-                role="tab"
-                aria-selected={i === bannerIndex}
-                aria-label={`Banner ${i + 1}: ${b.title} - ${b.artist}`}
-                onClick={() => setBannerIndex(i)}
-                className="group p-2"
-              >
-                <span
-                  className={cn(
-                    'block size-3 rounded-full border transition-all duration-300',
-                    i === bannerIndex
-                      ? 'scale-110 border-juow-accent bg-juow-accent'
-                      : 'border-white/70 bg-white/30 group-hover:bg-white/70',
-                  )}
-                />
-              </button>
-            ))}
-          </div>
-        </div>
+          <div className="mt-8 flex flex-wrap items-center gap-5">
+            <SweepButton
+              as={Link}
+              to={banner.listenTo}
+              className="inline-flex items-center gap-2 border-2 border-juow-accent bg-black/50 px-5 py-3 font-[family-name:var(--font-anton)] text-xs font-bold uppercase tracking-widest text-white backdrop-blur-sm transition-shadow duration-300 hover:shadow-[0_0_18px_4px_rgba(254,236,147,0.45)]"
+            >
+              <Play className="size-3.5 fill-current" /> Listen Now
+            </SweepButton>
 
-        <article className="relative -mt-24 bg-gradient-to-t from-page from-55% via-page/75 to-transparent px-6 pb-8 pt-24 text-center text-base leading-relaxed text-juow-soft md:-mt-32 md:px-24 md:pt-28 md:text-xl">
+            {/* Numbered pager: prev / 01 02 / next */}
+            <div className="flex items-center gap-1" role="tablist" aria-label="Featured banners">
+              <button
+                type="button"
+                onClick={() => stepBanner(-1)}
+                aria-label="Previous banner"
+                className="grid size-10 place-items-center rounded-full border border-white/30 transition-colors hover:border-juow-accent hover:text-juow-accent"
+              >
+                <ArrowLeft className="size-4" />
+              </button>
+              {HERO_BANNERS.map((b, i) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === bannerIndex}
+                  aria-label={`Banner ${i + 1}: ${b.title} - ${b.artist}`}
+                  onClick={() => setBannerIndex(i)}
+                  className={cn('relative px-3 py-2 text-sm font-semibold tabular-nums transition-colors', i === bannerIndex ? 'text-juow-accent' : 'text-white/55 hover:text-white')}
+                >
+                  {pad(i)}
+                  {i === bannerIndex && <motion.span layoutId="heroPager" className="absolute inset-x-2 bottom-0 h-[2px] bg-juow-accent" />}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => stepBanner(1)}
+                aria-label="Next banner"
+                className="grid size-10 place-items-center rounded-full border border-white/30 transition-colors hover:border-juow-accent hover:text-juow-accent"
+              >
+                <ArrowRight className="size-4" />
+              </button>
+            </div>
+          </div>
+        </motion.div>
+
+        {/* The song's own blurb, as a frosted card. */}
+        <motion.aside
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.9, ease: EASE, delay: 0.8 }}
+          className="absolute bottom-20 right-10 z-10 hidden w-[23rem] rounded-[4px] border border-white/20 bg-white/10 p-5 text-sm leading-relaxed text-white/90 backdrop-blur-xl md:block lg:right-16 xl:right-[27rem]"
+        >
           <AnimatePresence mode="wait" initial={false}>
             <motion.p
               key={banner.id}
@@ -442,12 +541,49 @@ export default function HomePage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.3 }}
+              className="line-clamp-[9]"
             >
               {banner.blurb}
             </motion.p>
           </AnimatePresence>
-        </article>
+        </motion.aside>
+
+        <div className="pointer-events-none absolute bottom-6 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-2 text-[0.65rem] uppercase tracking-[0.3em] text-white/50 md:flex">
+          Scroll
+          <span className="relative h-8 w-px overflow-hidden bg-white/20">
+            <motion.span
+              className="absolute inset-x-0 top-0 h-3 bg-juow-accent"
+              animate={reduce ? undefined : { y: [-12, 32] }}
+              transition={{ duration: 1.6, ease: 'easeInOut', repeat: Infinity }}
+            />
+          </span>
+        </div>
       </section>
+
+      {/* Blurb on small screens (the frosted card is desktop-only). */}
+      <article className="px-6 py-8 text-center text-base leading-relaxed text-juow-soft md:hidden">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.p key={banner.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
+            {banner.blurb}
+          </motion.p>
+        </AnimatePresence>
+      </article>
+
+      {/* ------------------------------------------------------------- MARQUEE */}
+      <div aria-hidden className="theme-fixed overflow-hidden border-y border-black/20 bg-[#feec93] py-3 text-black">
+        <div className="flex w-max animate-[juow-marquee_42s_linear_infinite] whitespace-nowrap font-[family-name:var(--font-anton)] text-2xl uppercase tracking-wide hover:[animation-play-state:paused] md:text-3xl">
+          {[0, 1, 2, 3].map((copy) => (
+            <span key={copy} className="flex shrink-0 items-center">
+              {marqueeNames.map((name) => (
+                <span key={`${copy}-${name}`} className="flex items-center">
+                  <span className="px-6">{name}</span>
+                  <span className="text-lg">✦</span>
+                </span>
+              ))}
+            </span>
+          ))}
+        </div>
+      </div>
 
       <main className="mx-auto max-w-7xl px-4 sm:px-8">
         {continueTrack && (
@@ -455,9 +591,9 @@ export default function HomePage() {
             type="button"
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.2 }}
+            transition={{ duration: 0.5, ease: EASE, delay: 0.2 }}
             onClick={() => playSong(continueTrack)}
-            className="group mt-10 flex w-full items-center gap-4 rounded-lg border border-page-fg/10 bg-page-fg/5 p-4 text-left transition-colors hover:border-juow-accent md:mt-14"
+            className="group mt-10 flex w-full items-center gap-4 rounded-[4px] border border-page-fg/10 bg-page-fg/5 p-4 text-left transition-colors hover:border-juow-accent md:mt-14"
           >
             <div className="relative shrink-0">
               <img src={continueTrack.coverSrc} alt="" className="size-16 rounded object-cover" onError={handleImageError} />
@@ -465,11 +601,12 @@ export default function HomePage() {
                 <Play className="size-6 fill-juow-accent text-juow-accent" />
               </span>
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-xs uppercase tracking-widest text-juow-accent">Continue Listening</p>
               <p className="truncate text-lg">{continueTrack.songTitle}</p>
               <p className="truncate text-sm text-juow-soft/60">{continueTrack.artistName}</p>
             </div>
+            <ArrowUpRight className="size-5 shrink-0 text-juow-soft/40 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-juow-accent" />
           </motion.button>
         )}
 
@@ -477,244 +614,247 @@ export default function HomePage() {
             the "Who is this artist?" slideshow) so the header's scroll-spy treats it
             as one section. */}
         <div id="featured" className="scroll-mt-24">
-        <Reveal
-          as={motion.h2}
-          variant="textAppear"
-          className="section-heading mt-24 text-4xl md:mt-32 md:text-[3.6em]"
-        >
-          RECOMMENDED ARTISTS
-        </Reveal>
+          <div className="mt-24 md:mt-36">
+            <SectionEyebrow n="01">Artists</SectionEyebrow>
+            <SplitHeading
+              text="RECOMMENDED ARTISTS"
+              className="mt-4 font-[family-name:var(--font-anton)] text-[clamp(2.75rem,9vw,8rem)] uppercase leading-[0.92] tracking-tight text-juow-soft"
+            />
+          </div>
 
-        {/* Full-bleed wrapper: breaks the carousel out of <main>'s max-w-7xl
-            + horizontal padding so the curved ring spans the entire
-            viewport edge-to-edge (the ring's own radius auto-fits to
-            whatever width it's given - see PlaylistCarousel), while the
-            heading above it stays inside the normal content column.
-            `overflow-hidden` clips exactly at that same viewport edge - the
-            3D ring's rotateY/translateZ cards curving toward the ends
-            geometrically extend past this box even though they're not
-            visually meant to be seen there, and with nothing clipping them
-            the browser was treating that as real scrollable content,
-            making the *whole page* swipeable sideways. */}
-        <div className="relative left-1/2 w-screen -translate-x-1/2 overflow-hidden">
-          {/* A genuine 3D curved carousel - see PlaylistCarousel. Cards sit at fixed
-              angles around a ring (rotateY + translateZ) that's only ever partially
-              turned toward the viewer, so it reads as a row curving away into the
-              distance at both ends. Auto-rotates right-to-left; the only way to move it
-              by hand is to press and drag/swipe (momentum on release) - the mouse wheel
-              and hovering do NOT scroll it (scrollWheel is off, so the page scrolls
-              normally while the cursor is over it). */}
-          <PlaylistCarousel
-            items={RECOMMENDED_ARTISTS}
-            itemKey={(artist) => artist.name}
-            renderItem={(artist) => <ArtistCard artist={artist} />}
-            direction="right"
-            speed={9}
-            autoRotate
-            hoverSlow
-            draggable
-            dragSensitivity={0.35}
-            momentum
-            mobileDrag
-            scrollWheel={false}
-            perspective={1700}
-            // 7 artists alone are too coarse an angle step (~51 deg) for a gentle curve -
-            // repeatCount lays the same set end-to-end 4x around the ring (28 slots,
-            // ~13 deg apart) purely so the curve reads as smooth and dense.
-            repeatCount={4}
-            edgeFade={{ width: '20%', opacity: 0.95 }}
-          />
-        </div>
+          {/* Full-bleed wrapper: breaks the carousel out of <main>'s max-w-7xl
+              + horizontal padding so the curved ring spans the entire viewport;
+              overflow-hidden stops the 3D ring from making the page scroll sideways. */}
+          <div className="relative left-1/2 mt-8 w-screen -translate-x-1/2 overflow-hidden">
+            <PlaylistCarousel
+              items={RECOMMENDED_ARTISTS}
+              itemKey={(artist) => artist.name}
+              renderItem={(artist) => <ArtistCard artist={artist} />}
+              direction="right"
+              speed={9}
+              autoRotate
+              hoverSlow
+              draggable
+              dragSensitivity={0.35}
+              momentum
+              mobileDrag
+              scrollWheel={false}
+              perspective={1700}
+              repeatCount={4}
+              edgeFade={{ width: '20%', opacity: 0.95 }}
+            />
+          </div>
 
-        <Reveal
-          variant="slideLeft"
-          className="py-12 md:py-20"
-          viewport={{ once: false, amount: 0.15 }}
-        >
-          <div className="flex flex-wrap items-center justify-center gap-12 md:gap-32">
-            <div className="max-w-md text-center md:text-left">
-              <Reveal as={motion.h2} variant="textY" className="section-heading text-left text-3xl md:text-[3.6em]">
+          {/* Who is this artist? */}
+          <div className="relative grid items-center gap-12 py-16 md:py-28 lg:grid-cols-[1.05fr_1fr] lg:gap-20">
+            <Reveal className="relative mx-auto w-full max-w-[30rem]">
+              <Vinyl className="absolute -right-10 top-10 size-[78%] sm:-right-24" />
+              <div className="relative aspect-[3/4] w-[86%]">
+                <AnimatePresence>
+                  <motion.img
+                    key={singer.img}
+                    src={singer.img}
+                    alt={singer.name}
+                    initial={{ opacity: 0, scale: 1.06 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.9, ease: 'easeInOut' }}
+                    className="absolute inset-0 size-full object-cover"
+                    onError={handleImageError}
+                  />
+                </AnimatePresence>
+                {/* A single gap chases clockwise around the frame, forever. A
+                    conic-gradient ring masked down to its outer 2px (plain CSS on
+                    the real box, so it always traces the true edges). */}
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 animate-[snake-spin_6s_linear_infinite]"
+                  style={{
+                    padding: '2px',
+                    background: 'conic-gradient(from var(--snake-angle, 0deg), var(--color-juow-accent) 0 92%, transparent 92% 100%)',
+                    WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                    WebkitMaskComposite: 'xor',
+                    mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                    maskComposite: 'exclude',
+                  }}
+                />
+              </div>
+            </Reveal>
+
+            <Reveal delay={0.1} className="max-w-xl">
+              <h2 className="font-[family-name:var(--font-anton)] text-[clamp(2.5rem,6.5vw,5.5rem)] uppercase leading-[0.95] tracking-tight text-juow-soft">
                 <AnimatePresence mode="wait">
                   <motion.span
                     key={singer.name}
-                    initial={{ opacity: 0, y: 10 }}
+                    initial={{ opacity: 0, y: 24 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.45, ease: 'easeOut' }}
+                    exit={{ opacity: 0, y: -24 }}
+                    transition={{ duration: 0.5, ease: EASE }}
                     className="inline-block"
                   >
                     &apos; <span className="text-juow-accent">{singer.name}</span> &apos;
                   </motion.span>
                 </AnimatePresence>
-              </Reveal>
-              <Reveal
-                as={motion.h5}
-                variant="textX"
-                delay={0.15}
-                className="mt-2 font-[family-name:var(--font-anton)] text-xl font-light md:text-[3.6em]"
-              >
-                Who is this artist?
-              </Reveal>
-              <hr className="my-6 border-juow-accent" />
-              <Reveal variant="scale" delay={0.3}>
-                {singer.to ? (
-                  <SweepButton
-                    as={Link}
-                    to={singer.to}
-                    className="flex h-auto w-full max-w-md items-center justify-center whitespace-nowrap border-2 border-juow-accent px-6 py-3 text-lg font-bold text-juow-soft transition-shadow duration-300 hover:shadow-[0_0_18px_4px_rgba(254,236,147,0.55)] md:text-[2em]"
-                  >
-                    <span className="inline-flex items-center justify-center gap-3">
-                      VIEW PROFILE
-                      <ArrowRight className="size-5 shrink-0 md:size-8" />
-                    </span>
-                  </SweepButton>
-                ) : (
-                  // This artist has no page yet (see data/recommendedArtists.js).
-                  <div
-                    aria-disabled="true"
-                    className="flex h-auto w-full max-w-md cursor-not-allowed items-center justify-center gap-3 whitespace-nowrap border-2 border-page-fg/15 px-6 py-3 text-lg font-bold text-juow-soft/40 md:text-[2em]"
-                  >
-                    PROFILE COMING SOON
-                  </div>
-                )}
-              </Reveal>
-            </div>
+              </h2>
+              <h5 className="mt-3 font-[family-name:var(--font-anton)] text-2xl font-light text-juow-soft/80 md:text-4xl">Who is this artist?</h5>
+              <hr className="my-7 border-juow-accent" />
 
-            <div className="relative h-[25rem] w-[18rem] md:h-[40rem] md:w-[30rem]">
-              <AnimatePresence>
-                <motion.img
-                  key={singer.img}
-                  src={singer.img}
-                  alt={singer.name}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.7, ease: 'easeInOut' }}
-                  className="absolute inset-0 size-full object-cover"
-                  onError={handleImageError}
-                />
-              </AnimatePresence>
-              {/* A single gap chases clockwise around the frame, forever - like a
-                  snake crawling around the edge, head and tail never touching.
-                  Built as a conic-gradient ring (masked down to just its outer
-                  2px, via mask-composite "punching out" the inner content-box)
-                  rather than a dashed SVG path: the frame isn't square, and an
-                  SVG path's dash lengths are computed in the pre-stretch
-                  coordinate space, so a non-square box distorted how long each
-                  side's visible segment/gap looked and could fracture the line
-                  in ways that didn't match this rectangle's real proportions.
-                  This is plain CSS on the actual rendered box, so it always
-                  traces the real edges exactly regardless of aspect ratio. */}
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0 animate-[snake-spin_6s_linear_infinite]"
-                style={{
-                  padding: '2px',
-                  background:
-                    'conic-gradient(from var(--snake-angle, 0deg), var(--color-juow-accent) 0 92%, transparent 92% 100%)',
-                  WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-                  WebkitMaskComposite: 'xor',
-                  mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-                  maskComposite: 'exclude',
-                }}
-              />
-            </div>
+              {singer.to ? (
+                <SweepButton
+                  as={Link}
+                  to={singer.to}
+                  className="flex h-auto w-full max-w-md items-center justify-center whitespace-nowrap border-2 border-juow-accent px-6 py-3 text-lg font-bold text-juow-soft transition-shadow duration-300 hover:shadow-[0_0_18px_4px_rgba(254,236,147,0.55)] md:text-2xl"
+                >
+                  <span className="inline-flex items-center justify-center gap-3">
+                    VIEW PROFILE
+                    <ArrowRight className="size-5 shrink-0 md:size-7" />
+                  </span>
+                </SweepButton>
+              ) : (
+                // This artist has no page yet (see data/recommendedArtists.js).
+                <div
+                  aria-disabled="true"
+                  className="flex h-auto w-full max-w-md cursor-not-allowed items-center justify-center gap-3 whitespace-nowrap border-2 border-page-fg/15 px-6 py-3 text-lg font-bold text-juow-soft/40 md:text-2xl"
+                >
+                  PROFILE COMING SOON
+                </div>
+              )}
+
+              <div className="mt-8 flex items-center gap-2" role="tablist" aria-label="Recommended artists">
+                {RECOMMENDED_ARTISTS.map((a, i) => (
+                  <button
+                    key={a.name}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === singerIndex}
+                    aria-label={a.name}
+                    onClick={() => setSingerIndex(i)}
+                    className="group py-3"
+                  >
+                    <span className={cn('block h-[3px] rounded-full transition-all duration-500', i === singerIndex ? 'w-10 bg-juow-accent' : 'w-5 bg-page-fg/25 group-hover:bg-page-fg/50')} />
+                  </button>
+                ))}
+              </div>
+            </Reveal>
           </div>
-        </Reveal>
         </div>
 
         {/* #songs wraps the heading and the track list (header scroll-spy section). */}
         <div id="songs" className="scroll-mt-24">
-        <Reveal as={motion.h2} variant="textAppear" className="section-heading mt-24 text-4xl md:mt-32 md:text-[3.6em]">
-          RECOMMENDED TRACKS
-        </Reveal>
-
-        <section className="mt-10 space-y-10">
-          {FAV_SONGS.map((song) => (
-            <article
-              key={song.title}
-              className={cn('flex flex-wrap items-start gap-6 pb-10', song.reverse ? 'md:flex-row-reverse' : 'md:flex-row')}
-            >
-              <Reveal variant={song.reverse ? 'slideRight' : 'slideLeft'} className="min-w-0 flex-1">
-                <h3 className="font-[family-name:var(--font-anton)] text-3xl underline decoration-juow-accent md:text-[2em]">
-                  {song.title}
-                </h3>
-                <p className="mt-3 text-base leading-relaxed text-page-fg/80 md:text-lg">{song.description}</p>
-              </Reveal>
-              <Reveal variant="scale" className="w-full shrink-0 md:w-auto">
-                <YouTubeFacade
-                  embed={song.embed}
-                  title={song.title}
-                  isActive={activeFavSong === song.title}
-                  onPlay={() => setActiveFavSong(song.title)}
-                  onStop={() => setActiveFavSong(null)}
-                />
-              </Reveal>
-            </article>
-          ))}
-        </section>
-        </div>
-
-
-        <Reveal as={motion.h2} variant="textAppear" id="contact" className="section-heading mt-24 scroll-mt-24 text-4xl md:mt-32 md:text-[3.6em]">
-          CONTACT
-        </Reveal>
-
-        <form onSubmit={handleContactSubmit} className="mx-auto mt-8 max-w-3xl space-y-4 pb-12">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Input
-              name="name"
-              placeholder="Full name"
-              required
-              className="h-12 rounded-none border-page-fg/20 bg-page-fg/5 text-juow-soft placeholder:text-page-fg/40"
-            />
-            <Input
-              type="email"
-              name="email"
-              placeholder="Email"
-              required
-              className="h-12 rounded-none border-page-fg/20 bg-page-fg/5 text-juow-soft placeholder:text-page-fg/40"
+          <div className="mt-16 md:mt-28">
+            <SectionEyebrow n="02">Tracks</SectionEyebrow>
+            <SplitHeading
+              text="RECOMMENDED TRACKS"
+              className="mt-4 font-[family-name:var(--font-anton)] text-[clamp(2.75rem,9vw,8rem)] uppercase leading-[0.92] tracking-tight text-juow-soft"
             />
           </div>
 
-          <select
-            name="subject"
-            required
-            defaultValue=""
-            className="h-12 w-full rounded-none border border-page-fg/20 bg-page-fg/5 px-3 text-sm text-juow-soft focus:border-juow-accent focus:outline-none"
-          >
-            <option value="" disabled className="bg-page text-page-fg/40">
-              What&apos;s this about?
-            </option>
-            <option value="Feedback" className="bg-page text-page-fg">Feedback on the site</option>
-            <option value="Bug report" className="bg-page text-page-fg">Something&apos;s broken</option>
-            <option value="Feature request" className="bg-page text-page-fg">Feature request</option>
-            <option value="Business inquiry" className="bg-page text-page-fg">Business / collab inquiry</option>
-            <option value="Other" className="bg-page text-page-fg">Other</option>
-          </select>
+          <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+            {/* Track list */}
+            <Reveal>
+              <ol className="border-t border-page-fg/15">
+                {FAV_SONGS.map((song, i) => {
+                  const active = i === trackIndex;
+                  return (
+                    <li key={song.title} className="relative border-b border-page-fg/15">
+                      <button
+                        type="button"
+                        onClick={() => pickTrack(i)}
+                        aria-current={active ? 'true' : undefined}
+                        className={cn(
+                          'group flex w-full items-center gap-5 py-5 text-left transition-all duration-300 hover:pl-3',
+                          active ? 'text-juow-accent' : 'text-juow-soft/70 hover:text-juow-soft',
+                        )}
+                      >
+                        <span className="w-8 shrink-0 text-sm font-semibold tabular-nums opacity-60">{pad(i)}</span>
+                        <span className="min-w-0 flex-1 truncate font-[family-name:var(--font-anton)] text-2xl uppercase tracking-wide md:text-4xl">{song.title}</span>
+                        <ArrowUpRight className={cn('size-5 shrink-0 transition-all duration-300', active ? 'translate-x-0 opacity-100' : '-translate-x-2 opacity-0 group-hover:translate-x-0 group-hover:opacity-70')} />
+                      </button>
+                      {active && <motion.span layoutId="trackActive" className="absolute inset-x-0 -bottom-px h-[2px] bg-juow-accent" transition={{ type: 'spring', stiffness: 420, damping: 38 }} />}
+                    </li>
+                  );
+                })}
+              </ol>
+            </Reveal>
 
-          <Textarea
-            name="message"
-            placeholder="Tell us more..."
-            required
-            rows={8}
-            className="rounded-none border-page-fg/20 bg-page-fg/5 text-juow-soft placeholder:text-page-fg/40"
-          />
+            {/* Stage for the selected track */}
+            <div className="lg:sticky lg:top-28 lg:self-start">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={track.title}
+                  initial={{ opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -16 }}
+                  transition={{ duration: 0.45, ease: EASE }}
+                >
+                  <YouTubeFacade
+                    embed={track.embed}
+                    title={track.title}
+                    isActive={activeFavSong === track.title}
+                    onPlay={() => setActiveFavSong(track.title)}
+                    onStop={() => setActiveFavSong(null)}
+                  />
+                  <div className="mt-6 flex items-start justify-between gap-6">
+                    <div className="min-w-0">
+                      <h3 className="font-[family-name:var(--font-anton)] text-3xl uppercase tracking-wide text-juow-soft md:text-5xl">{track.title}</h3>
+                      <p className="mt-3 max-w-xl text-base leading-relaxed text-page-fg/75 md:text-lg">{track.description}</p>
+                    </div>
+                    <span className="hidden shrink-0 font-[family-name:var(--font-anton)] text-6xl leading-none text-juow-accent/30 sm:block">{pad(trackIndex)}</span>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
 
-          {!submitted ? (
-            <SweepButton
-              as="button"
-              type="submit"
-              disabled={contactSubmitting}
-              className="border-2 border-juow-accent bg-black/60 px-6 py-3 text-xs font-bold uppercase tracking-widest text-white transition-shadow duration-300 hover:shadow-[0_0_18px_4px_rgba(254,236,147,0.55)] disabled:opacity-50"
-            >
-              {contactSubmitting ? 'Sending…' : 'Submit'}
-            </SweepButton>
-          ) : (
-            <p className="text-juow-accent">Thanks — I got it!</p>
-          )}
-          {contactError && <p className="text-sm text-red-400">{contactError}</p>}
-        </form>
+        {/* ------------------------------------------------------------ CONTACT */}
+        <div className="mt-24 grid scroll-mt-24 gap-12 pb-16 md:mt-36 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20" id="contact">
+          <div>
+            <SectionEyebrow n="03">Say hello</SectionEyebrow>
+            <SplitHeading
+              text="CONTACT"
+              className="mt-4 font-[family-name:var(--font-anton)] text-[clamp(3.25rem,10vw,9rem)] uppercase leading-[0.9] tracking-tight text-juow-soft"
+            />
+            <Reveal delay={0.3} className="mt-6 hidden lg:block">
+              <Vinyl className="size-48 opacity-90" />
+            </Reveal>
+          </div>
+
+          <Reveal delay={0.1}>
+            <form onSubmit={handleContactSubmit} className="max-w-3xl space-y-6">
+              <div className="grid gap-6 md:grid-cols-2">
+                <Input name="name" placeholder="Full name" required className={underlineField} />
+                <Input type="email" name="email" placeholder="Email" required className={underlineField} />
+              </div>
+
+              <div>
+                <Select
+                  value={subject}
+                  onChange={setSubject}
+                  options={CONTACT_SUBJECTS}
+                  placeholder="What's this about?"
+                  buttonClassName="h-12 rounded-none border-0 border-b border-page-fg/25 px-0 text-base"
+                />
+              </div>
+
+              <Textarea name="message" placeholder="Tell us more..." required rows={7} className={cn(underlineField, 'h-auto min-h-40 resize-y py-3')} />
+
+              {!submitted ? (
+                <SweepButton
+                  as="button"
+                  type="submit"
+                  disabled={contactSubmitting}
+                  className="border-2 border-juow-accent bg-black/60 px-8 py-3 text-xs font-bold uppercase tracking-widest text-white transition-shadow duration-300 hover:shadow-[0_0_18px_4px_rgba(254,236,147,0.55)] disabled:opacity-50"
+                >
+                  {contactSubmitting ? 'Sending…' : 'Submit'}
+                </SweepButton>
+              ) : (
+                <p className="text-juow-accent">Thanks — I got it!</p>
+              )}
+              {contactError && <p className="text-sm text-red-400">{contactError}</p>}
+            </form>
+          </Reveal>
+        </div>
       </main>
 
       <SiteFooter />

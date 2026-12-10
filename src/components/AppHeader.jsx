@@ -138,7 +138,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
   const themedRoute = isHome || Boolean(exploreActive) || Boolean(profileMatch);
   const fixedLook = !themedRoute || (isHome && !scrolled);
   const panelClass = glass
-    ? "border-white/15 bg-[#0b1220]/70 backdrop-blur-2xl [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]"
+    ? "border-white/25 bg-[#1a2f55]/60 backdrop-blur-2xl [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]"
     : fixedLook
       ? "border-white/10 bg-black [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]"
       : "border-page-fg/10 bg-page";
@@ -163,7 +163,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
         themed
           ? "border-b border-transparent"
           : scrolled
-            ? "border-b border-page-fg/10 bg-page/80 backdrop-blur-md [html.glass_&]:bg-white/[0.06] [html.glass_&]:backdrop-blur-2xl"
+            ? "border-b border-page-fg/10 bg-page/80 backdrop-blur-md [html.glass_&]:border-white/15 [html.glass_&]:bg-white/[0.14] [html.glass_&]:backdrop-blur-2xl"
             : "border-b border-transparent bg-transparent",
       )}
       style={headerStyle}

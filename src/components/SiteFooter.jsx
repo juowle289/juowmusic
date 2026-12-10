@@ -76,7 +76,7 @@ export default function SiteFooter({ dark = false, accent, className }) {
     <footer
       className={cn(
         "relative z-[1] border-t border-page-fg/10 text-juow-soft",
-        glass ? "border-white/10 bg-white/[0.04] text-white backdrop-blur-xl" : dark && !accent && "bg-page",
+        glass ? "border-white/15 bg-white/[0.1] text-white backdrop-blur-xl" : dark && !accent && "bg-page",
         className,
       )}
       style={

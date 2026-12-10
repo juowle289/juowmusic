@@ -33,9 +33,12 @@ import {
   Heart,
   Info,
   Keyboard,
-  Search,
+  ChevronLeft,
+  LogOut,
+  Menu,
+  X,
 } from "lucide-react";
-import SiteFooter from "@/components/SiteFooter";
+import SearchBox from "@/components/SearchBox";
 import ListeningWeather from "@/components/ListeningWeather";
 import LibraryPanel from "@/components/LibraryPanel";
 import { AboutTab, ShortcutsTab } from "@/components/ProfileExtraTabs";
@@ -234,11 +237,12 @@ function SidebarTabButton({ active, onClick, icon: Icon, children }) {
     <button
       type="button"
       onClick={onClick}
+      aria-current={active ? "page" : undefined}
       className={cn(
-        "flex w-full items-center gap-2.5 border-l-2 px-4 py-3 text-left text-sm font-medium whitespace-nowrap transition-colors",
+        "flex w-full items-center gap-2.5 rounded-[4px] px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors",
         active
-          ? "border-juow-accent bg-page-fg/5 text-juow-accent"
-          : "border-transparent text-juow-soft/60 hover:bg-page-fg/5 hover:text-juow-soft",
+          ? "bg-page-fg/10 text-page-fg"
+          : "text-juow-soft/60 hover:bg-page-fg/5 hover:text-juow-soft",
       )}
     >
       <Icon className="size-4 shrink-0" />
@@ -247,9 +251,18 @@ function SidebarTabButton({ active, onClick, icon: Icon, children }) {
   );
 }
 
+function SidebarGroup({ label, children }) {
+  return (
+    <div className="mt-5 first:mt-0">
+      <p className="mb-1.5 px-3 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-juow-soft/40">{label}</p>
+      <div className="flex flex-col gap-0.5">{children}</div>
+    </div>
+  );
+}
+
 export default function ProfilePage() {
   useDocumentTitle("Juowle | Profile");
-  const { user, initializing, updateUserProfile, reauthenticate } = useAuth();
+  const { user, initializing, updateUserProfile, reauthenticate, logout } = useAuth();
   const { t, lang, setLang } = useLanguage();
   const { theme, setTheme } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -269,6 +282,7 @@ export default function ProfilePage() {
                 ? "shortcuts"
                 : "overview";
   const [settingsTab, setSettingsTab] = useState("account"); // 'account' | 'appearance'
+  const [navOpen, setNavOpen] = useState(false); // mobile sidebar drawer
   const displayName = user?.displayName || user?.email || "juowle";
   const { history, loading: historyLoading } = useListeningHistory(user?.uid);
   // Subscribing (rather than reading getState() once) means stats recompute
@@ -355,97 +369,70 @@ export default function ProfilePage() {
     }
   };
 
+  const goTab = (next, sub) => {
+    setSearchParams(next ? { tab: next } : {}, { replace: true });
+    if (sub) setSettingsTab(sub);
+    setNavOpen(false);
+  };
+  const pageTitle =
+    tab === "overview"
+      ? `Hi, ${displayName}`
+      : tab === "settings"
+        ? settingsTab === "appearance"
+          ? t("settings.tab.appearance")
+          : t("settings.tab.account")
+        : tab === "library"
+          ? "Library"
+          : tab === "activity"
+            ? t("settings.tab.activity")
+            : tab === "notifications"
+              ? t("profile.tab.notifications")
+              : tab === "about"
+                ? "About"
+                : "Shortcuts";
+  const pageHint =
+    tab === "overview"
+      ? "Manage your account and see how you've been listening."
+      : tab === "settings"
+        ? settingsTab === "appearance"
+          ? "Personalize how it looks and behaves for you."
+          : "Update your name, email and password."
+        : null;
+
   return (
-    <div className="pb-28">
-      <header className="border-b border-page-fg/10 px-4 pt-24 pb-5 sm:px-8 md:px-16">
-        <div className="w-full">
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="grid size-14 shrink-0 place-items-center rounded-full bg-juow-soft text-[color:var(--juow-on-soft,#000)]">
-              <User className="size-6" />
-            </span>
-            <div>
-              <p className="text-xs uppercase tracking-widest text-juow-accent">
-                Account
-              </p>
-              <h1 className="font-[family-name:var(--font-anton)] text-3xl md:text-4xl">
-                Hi, {displayName}
-              </h1>
-              <p className="mt-1 text-sm text-juow-soft/60">
-                Manage your account and see how you&apos;ve been listening.
-              </p>
-            </div>
+    <div className="min-h-screen">
+      {navOpen && <div className="fixed inset-0 z-[110] bg-black/50 md:hidden" onClick={() => setNavOpen(false)} aria-hidden />}
 
-            {!historyLoading && (
-              <div className="ml-auto flex items-center gap-5 pl-1">
-                <div className="text-right">
-                  <p className="flex items-center justify-end gap-1 text-lg font-bold text-page-fg">
-                    <Headphones className="size-4 text-juow-accent" /> {stats.totalPlays}
-                  </p>
-                  <p className="text-xs text-juow-soft/50">plays</p>
-                </div>
-                <div className="text-right">
-                  <p className="flex items-center justify-end gap-1 text-lg font-bold text-page-fg">
-                    <Flame className="size-4 text-juow-accent" /> {stats.streakDays}
-                  </p>
-                  <p className="text-xs text-juow-soft/50">day streak</p>
-                </div>
-              </div>
-            )}
-          </div>
+      {/* Fixed full-height sidebar */}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 flex w-64 flex-col border-r border-page-fg/10 bg-[color-mix(in_srgb,var(--page-fg)_4%,var(--page))] transition-transform duration-200 md:translate-x-0",
+          "[html.glass_&]:border-white/15 [html.glass_&]:bg-white/[0.1] [html.glass_&]:backdrop-blur-2xl",
+          navOpen ? "z-[120] translate-x-0" : "z-40 -translate-x-full",
+        )}
+        aria-label="Account navigation"
+      >
+        <div className="flex h-16 shrink-0 items-center justify-between px-4">
+          <Link to="/" className="flex items-center gap-1.5 text-sm text-juow-soft/70 transition-colors hover:text-juow-soft">
+            <ChevronLeft className="size-4" /> Back to app
+          </Link>
+          <button type="button" onClick={() => setNavOpen(false)} aria-label="Close menu" className="rounded-[2px] p-1 text-juow-soft/60 hover:text-juow-soft md:hidden">
+            <X className="size-5" />
+          </button>
         </div>
-      </header>
 
-      <main className="w-full px-4 py-10 sm:px-8 md:px-16">
-        <div className="flex flex-col gap-8 md:flex-row">
-          <nav className="flex shrink-0 divide-x divide-page-fg/10 border border-page-fg/10 md:w-48 md:flex-col md:divide-x-0 md:divide-y">
-            {/* Visual only for now: a search field for jumping to a section. */}
-            <div className="hidden px-3 py-3 md:block">
-              <div className="flex items-center gap-2 border border-page-fg/15 px-2.5 py-1.5 text-juow-soft/50">
-                <Search className="size-3.5 shrink-0" />
-                <span className="text-xs">Search settings…</span>
-              </div>
-            </div>
-            <SidebarTabButton
-              active={tab === "overview"}
-              onClick={() => setSearchParams({}, { replace: true })}
-              icon={LayoutDashboard}
-            >
+        <nav className="flex-1 overflow-y-auto px-3 pb-4 pt-2">
+          <SidebarGroup label="Account">
+            <SidebarTabButton active={tab === "overview"} onClick={() => goTab(null)} icon={LayoutDashboard}>
               {t("profile.tab.overview")}
             </SidebarTabButton>
-            <SidebarTabButton
-              active={tab === "library"}
-              onClick={() =>
-                setSearchParams({ tab: "library" }, { replace: true })
-              }
-              icon={Heart}
-            >
+            <SidebarTabButton active={tab === "library"} onClick={() => goTab("library")} icon={Heart}>
               Library
             </SidebarTabButton>
-            <SidebarTabButton
-              active={tab === "settings"}
-              onClick={() =>
-                setSearchParams({ tab: "settings" }, { replace: true })
-              }
-              icon={SettingsIcon}
-            >
-              {t("profile.tab.settings")}
-            </SidebarTabButton>
-            <SidebarTabButton
-              active={tab === "activity"}
-              onClick={() =>
-                setSearchParams({ tab: "activity" }, { replace: true })
-              }
-              icon={ScrollText}
-            >
+            <SidebarTabButton active={tab === "activity"} onClick={() => goTab("activity")} icon={ScrollText}>
               {t("settings.tab.activity")}
             </SidebarTabButton>
-            <SidebarTabButton
-              active={tab === "notifications"}
-              onClick={() =>
-                setSearchParams({ tab: "notifications" }, { replace: true })
-              }
-              icon={Bell}
-            >
+            <SidebarTabButton active={tab === "notifications"} onClick={() => goTab("notifications")} icon={Bell}>
               <span className="flex flex-1 items-center justify-between gap-2">
                 {t("profile.tab.notifications")}
                 {unreadNotifications > 0 && (
@@ -455,51 +442,84 @@ export default function ProfilePage() {
                 )}
               </span>
             </SidebarTabButton>
-            <SidebarTabButton
-              active={tab === "about"}
-              onClick={() => setSearchParams({ tab: "about" }, { replace: true })}
-              icon={Info}
-            >
+          </SidebarGroup>
+
+          <SidebarGroup label="Settings">
+            <SidebarTabButton active={tab === "settings" && settingsTab === "account"} onClick={() => goTab("settings", "account")} icon={SettingsIcon}>
+              {t("settings.tab.account")}
+            </SidebarTabButton>
+            <SidebarTabButton active={tab === "settings" && settingsTab === "appearance"} onClick={() => goTab("settings", "appearance")} icon={Palette}>
+              {t("settings.tab.appearance")}
+            </SidebarTabButton>
+          </SidebarGroup>
+
+          <SidebarGroup label="Support">
+            <SidebarTabButton active={tab === "about"} onClick={() => goTab("about")} icon={Info}>
               About
             </SidebarTabButton>
-            <SidebarTabButton
-              active={tab === "shortcuts"}
-              onClick={() => setSearchParams({ tab: "shortcuts" }, { replace: true })}
-              icon={Keyboard}
-            >
+            <SidebarTabButton active={tab === "shortcuts"} onClick={() => goTab("shortcuts")} icon={Keyboard}>
               Shortcuts
             </SidebarTabButton>
             {isAdmin && (
               <Link
                 to="/admin"
-                className="mt-2 flex w-full items-center gap-2.5 border-l-2 border-transparent px-4 py-3 text-left text-sm font-medium whitespace-nowrap text-juow-accent/80 transition-colors hover:bg-page-fg/5 hover:text-juow-accent"
+                className="flex w-full items-center gap-2.5 rounded-[4px] px-3 py-2 text-left text-sm font-medium whitespace-nowrap text-juow-accent/80 transition-colors hover:bg-page-fg/5 hover:text-juow-accent"
               >
                 <ShieldCheck className="size-4 shrink-0" />
                 Admin dashboard
               </Link>
             )}
-          </nav>
+          </SidebarGroup>
+        </nav>
 
-          {tab === "settings" && (
-            <nav className="flex shrink-0 divide-x divide-page-fg/10 border border-page-fg/10 md:w-44 md:flex-col md:divide-x-0 md:divide-y">
-              <SidebarTabButton
-                active={settingsTab === "account"}
-                onClick={() => setSettingsTab("account")}
-                icon={SettingsIcon}
-              >
-                {t("settings.tab.account")}
-              </SidebarTabButton>
-              <SidebarTabButton
-                active={settingsTab === "appearance"}
-                onClick={() => setSettingsTab("appearance")}
-                icon={Palette}
-              >
-                {t("settings.tab.appearance")}
-              </SidebarTabButton>
-            </nav>
-          )}
-
+        <div className="flex shrink-0 items-center gap-3 border-t border-page-fg/10 p-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-juow-soft text-[color:var(--juow-on-soft,#000)]">
+            <User className="size-4" />
+          </span>
           <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-page-fg">{displayName}</p>
+            {user.email && user.email !== displayName && <p className="truncate text-xs text-juow-soft/50">{user.email}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={() => logout()}
+            aria-label="Log out"
+            title="Log out"
+            className="rounded-[4px] p-2 text-juow-soft/60 transition-colors hover:bg-red-500/10 hover:text-red-500"
+          >
+            <LogOut className="size-4" />
+          </button>
+        </div>
+      </aside>
+
+      {/* Right: header + main */}
+      <div className="md:pl-64">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-page-fg/10 bg-page/80 px-4 backdrop-blur-md sm:px-8 [html.glass_&]:border-white/15 [html.glass_&]:bg-white/[0.1] [html.glass_&]:backdrop-blur-2xl">
+          <button type="button" onClick={() => setNavOpen(true)} aria-label="Open menu" className="rounded-[2px] p-1.5 text-juow-soft hover:text-juow-accent md:hidden">
+            <Menu className="size-5" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-[family-name:var(--font-anton)] text-xl leading-tight tracking-wide sm:text-2xl">{pageTitle}</h1>
+            {pageHint && <p className="hidden truncate text-xs text-juow-soft/60 sm:block">{pageHint}</p>}
+          </div>
+          {!historyLoading && (
+            <div className="hidden items-center gap-5 pr-1 sm:flex">
+              <p className="flex items-center gap-1.5 text-sm font-bold text-page-fg" title="Total plays">
+                <Headphones className="size-4 text-juow-accent" /> {stats.totalPlays}
+                <span className="text-xs font-normal text-juow-soft/50">plays</span>
+              </p>
+              <p className="flex items-center gap-1.5 text-sm font-bold text-page-fg" title="Day streak">
+                <Flame className="size-4 text-juow-accent" /> {stats.streakDays}
+                <span className="text-xs font-normal text-juow-soft/50">day streak</span>
+              </p>
+            </div>
+          )}
+          <SearchBox fixedLook={false} />
+        </header>
+
+        <main className="w-full px-4 pb-32 pt-8 sm:px-8">
+          <div className="mx-auto max-w-6xl">
+          <div className="min-w-0">
             {tab === "overview" && (
               <motion.section
                 key="overview"
@@ -1012,10 +1032,9 @@ export default function ProfilePage() {
               </motion.section>
             )}
           </div>
-        </div>
-      </main>
-
-      <SiteFooter dark />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

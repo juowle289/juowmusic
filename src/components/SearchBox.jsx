@@ -179,7 +179,7 @@ export default function SearchBox({ fixedLook = true }) {
             className={cn(
               'absolute right-0 top-[calc(100%+0.75rem)] w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-[2px] border text-juow-soft shadow-2xl',
               glass
-                ? 'border-white/15 bg-[#0b1220]/70 backdrop-blur-2xl [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]'
+                ? 'border-white/25 bg-[#1a2f55]/60 backdrop-blur-2xl [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]'
                 : fixedLook
                   ? 'border-white/10 bg-black [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]'
                   : 'border-page-fg/10 bg-page',

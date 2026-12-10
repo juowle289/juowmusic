@@ -1,3 +1,4 @@
+import { useTheme } from "@/components/ThemeProvider";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -225,6 +226,8 @@ function SeekBar({
   dark = false,
   waveform,
   compact = false,
+  mutedColor,
+  playedColor,
 }) {
   if (compact) {
     return (
@@ -260,8 +263,8 @@ function SeekBar({
       <Waveform
         bars={waveform}
         progress={value}
-        mutedColor={dark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)"}
-        playedColor={dark ? "#feec93" : "#000"}
+        mutedColor={mutedColor ?? (dark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)")}
+        playedColor={playedColor ?? (dark ? "#feec93" : "#000")}
       />
       <input
         type="range"
@@ -296,6 +299,9 @@ function SeekBar({
 }
 
 export default function GlobalAudioPlayer() {
+  // Dark and Default (glass) modes draw the bar on a dark surface, so its play
+  // icon and waveform must be white there (black in light mode).
+  const onDark = useTheme().theme !== "light";
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
@@ -766,7 +772,7 @@ export default function GlobalAudioPlayer() {
                 exit={{ opacity: 0 }}
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}
                 className={cn(
-                  "fixed inset-x-3 bottom-3 z-50 flex h-[4.5rem] items-center gap-1.5 rounded-[2px] border border-ui-fg/15 bg-ui/85 p-0 pr-1 shadow-[0_8px_28px_rgba(0,0,0,0.16)] backdrop-blur-2xl sm:inset-x-[10%] sm:bottom-[6%] sm:h-[4.25rem] sm:gap-3 sm:rounded-[2px] sm:border-ui-fg/30 sm:bg-ui/75 sm:p-0 sm:pr-2 sm:shadow-[0.1em_0.2em_0.8em_rgba(0,0,0,0.25)] [html.glass_&]:border-white/20 [html.glass_&]:bg-white/[0.08] [html.glass_&]:text-white [html.glass_&]:shadow-[0_8px_32px_rgba(0,0,0,0.4)] [html.glass_&]:backdrop-blur-2xl sm:[html.glass_&]:border-white/20 sm:[html.glass_&]:bg-white/[0.08]",
+                  "fixed inset-x-3 bottom-3 z-50 flex h-[4.5rem] items-center gap-1.5 rounded-[2px] border border-ui-fg/15 bg-ui/85 p-0 pr-1 shadow-[0_8px_28px_rgba(0,0,0,0.16)] backdrop-blur-2xl sm:inset-x-[10%] sm:bottom-[6%] sm:h-[4.25rem] sm:gap-3 sm:rounded-[2px] sm:border-ui-fg/30 sm:bg-ui/75 sm:p-0 sm:pr-2 sm:shadow-[0.1em_0.2em_0.8em_rgba(0,0,0,0.25)] [html.glass_&]:border-white/25 [html.glass_&]:bg-white/[0.16] [html.glass_&]:text-white [html.glass_&]:shadow-[0_8px_32px_rgba(0,0,0,0.4)] [html.glass_&]:backdrop-blur-2xl sm:[html.glass_&]:border-white/25 sm:[html.glass_&]:bg-white/[0.16]",
                   NO_CALLOUT,
                 )}
                 onTouchStart={handleBarTouchStart}
@@ -860,7 +866,7 @@ export default function GlobalAudioPlayer() {
                   </button>
                   <PlayButton
                     size="size-10 sm:size-9"
-                    className="rounded-full bg-juow-accent shadow-sm transition-transform active:scale-95 sm:bg-transparent sm:shadow-none"
+                    className="rounded-full bg-juow-accent shadow-sm transition-transform active:scale-95 sm:bg-transparent sm:text-ui-fg sm:shadow-none"
                   />
                   <button
                     type="button"
@@ -892,6 +898,8 @@ export default function GlobalAudioPlayer() {
                     onChange={handleSeekChange}
                     onCommit={handleSeekCommit}
                     waveform={waveformBars}
+                    mutedColor={onDark ? "rgba(255,255,255,0.3)" : undefined}
+                    playedColor={onDark ? "#ffffff" : undefined}
                   />
                   <span className="hidden w-10 shrink-0 text-right text-xs tabular-nums text-ui-fg/70 sm:inline">
                     -{formatTime(remaining)}
