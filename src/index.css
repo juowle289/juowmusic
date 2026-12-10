@@ -572,7 +572,7 @@ html:not(.dark) body:has(.themed) {
    Dark colours + a blurred cover/gradient backdrop (components/GlassBackdrop)
    and translucent, blurred surfaces. `html.glass` is set by ThemeProvider. */
 html.glass {
-  --ui: #1a2f55;
+  --ui: #26241f;
   --detail-card: rgba(255, 255, 255, 0.12);
   /* /artist and /lyrics: the body is a see-through glass panel over the blobs
      (set on `main` below), with solid white text so nothing is dimmed. */
@@ -592,7 +592,7 @@ html.glass .lyric-page {
    to read text on). The hero above keeps its own gradient. */
 html.glass .artist-page main,
 html.glass .lyric-page main {
-  background: linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05)), rgba(12, 28, 58, 0.3);
+  background: linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05)), rgba(28, 26, 21, 0.38);
   border-top: 1px solid rgba(255, 255, 255, 0.2);
   -webkit-backdrop-filter: blur(24px) saturate(1.35);
   backdrop-filter: blur(24px) saturate(1.35);

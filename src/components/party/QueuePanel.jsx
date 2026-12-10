@@ -7,7 +7,6 @@ import useResolvedTracks from '@/hooks/useResolvedTracks';
 import { usePublicSongsStore } from '@/lib/publicSongsCache';
 import { searchCatalog } from '@/lib/trackCatalog';
 import { handleImageError } from '@/lib/imageFallback';
-import { SectionLabel } from '@/components/party/NowPlaying';
 import { cn } from '@/lib/utils';
 
 function Cover({ src, size = 'size-10' }) {
@@ -79,10 +78,10 @@ export default function QueuePanel({ role, queue: roomQueue, autoplay: roomAutop
   const host = usePartyHostStore.getState;
 
   return (
-    <section className="border border-white/15 bg-black/45 p-5 backdrop-blur-md sm:p-6">
-      <SectionLabel index="02" right={<span className="font-mono text-xs tabular-nums text-white/45">{queue.length} queued</span>}>
-        Up next
-      </SectionLabel>
+    <section className="p-4">
+      <p className="mb-3 flex items-center justify-between text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-white/50">
+        Up next <span className="font-mono text-xs normal-case tracking-normal tabular-nums text-white/45">{queue.length} queued</span>
+      </p>
 
       {isHost && (
         <div className="relative mb-4">
@@ -93,7 +92,7 @@ export default function QueuePanel({ role, queue: roomQueue, autoplay: roomAutop
             onFocus={() => setFocused(true)}
             onBlur={() => setTimeout(() => setFocused(false), 150)}
             placeholder="Find a song to queue…"
-            className="h-10 w-full border border-white/20 bg-black/40 pl-9 pr-3 text-sm text-white placeholder:text-white/35 focus:border-juow-accent focus:outline-none"
+            className="h-10 w-full rounded-[4px] border border-white/20 bg-black/40 pl-9 pr-3 text-sm text-white placeholder:text-white/35 focus:border-juow-accent focus:outline-none"
           />
           {results.length > 0 && (
             <ul className="absolute inset-x-0 top-[calc(100%+4px)] z-20 max-h-72 overflow-y-auto border border-white/20 bg-[#0c0c0d] shadow-2xl">

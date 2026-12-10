@@ -1,7 +1,8 @@
-/** "Default" theme background: luminous blue / teal / violet light blobs behind a
- * frosted-glass UI. Sits behind the whole app (-z-20). It deliberately does NOT
- * show the playing song's blurred cover - that is reserved for the /party room
- * (see components/party/Backdrop), so the two don't compete. */
+/** "Default" theme background: a warm charcoal base with one soft gold glow and a
+ * faint white haze - gold + white only, no other hues - behind a frosted-glass UI.
+ * Sits behind the whole app (-z-20). It deliberately does NOT show the playing
+ * song's blurred cover - that is reserved for the /party room (see
+ * components/party/Backdrop), so the two don't compete. */
 export default function GlassBackdrop() {
   return (
     <div
@@ -9,7 +10,7 @@ export default function GlassBackdrop() {
       className="pointer-events-none fixed inset-0 -z-20"
       style={{
         background:
-          'radial-gradient(70% 62% at 12% 10%, rgba(104,176,255,0.78), transparent 70%), radial-gradient(60% 56% at 90% 86%, rgba(64,216,214,0.62), transparent 70%), radial-gradient(46% 46% at 76% 8%, rgba(176,136,255,0.5), transparent 70%), radial-gradient(52% 50% at 26% 92%, rgba(255,176,128,0.34), transparent 70%), #1a3a66',
+          'radial-gradient(62% 56% at 14% 8%, rgba(255, 249, 218, 0.2), transparent 70%), radial-gradient(56% 50% at 88% 92%, rgba(254,236,147,0.08), transparent 70%), radial-gradient(48% 44% at 72% 14%, rgba(255,255,255,0.08), transparent 70%), #1e1c18',
       }}
     />
   );

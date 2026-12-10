@@ -133,12 +133,10 @@ function SplitHeading({ text, as: Tag = 'h2', className, delay = 0, ...props }) 
   );
 }
 
-function SectionEyebrow({ n, children }) {
+function SectionEyebrow({ children }) {
   return (
-    <Reveal className="flex items-center gap-4 text-xs font-semibold uppercase tracking-[0.3em] text-juow-accent" y={12}>
-      <span className="tabular-nums">{n}</span>
-      <span className="h-px w-14 bg-juow-accent/60" />
-      <span>{children}</span>
+    <Reveal className="text-xs font-semibold uppercase tracking-[0.3em] text-juow-accent" y={12}>
+      {children}
     </Reveal>
   );
 }
@@ -322,6 +320,7 @@ export default function HomePage() {
   const banner = HERO_BANNERS[bannerIndex];
   const singer = RECOMMENDED_ARTISTS[singerIndex];
   const track = FAV_SONGS[trackIndex];
+  const cover = tracksBySlug[banner.listenTo.split('/').pop()]?.coverSrc;
   const pad = (n) => String(n + 1).padStart(2, '0');
 
   // Hero parallax: the video drifts and zooms a little, the title lifts and fades.
@@ -432,16 +431,6 @@ export default function HomePage() {
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-black/45" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/55 via-transparent to-transparent" />
 
-        {/* Spinning record peeking in from the bottom-right corner. */}
-        <motion.div
-          initial={{ opacity: 0, x: 80, rotate: -20 }}
-          animate={{ opacity: 1, x: 0, rotate: 0 }}
-          transition={{ duration: 1.2, ease: EASE, delay: 0.6 }}
-          className="absolute -bottom-40 -right-32 hidden lg:block"
-        >
-          <Vinyl className="size-[30rem]" />
-        </motion.div>
-
         <motion.div
           style={{ y: captionY, opacity: captionOpacity }}
           className="relative z-10 flex h-full flex-col justify-end px-5 pb-28 sm:px-10 md:pb-20 lg:px-16"
@@ -452,7 +441,7 @@ export default function HomePage() {
             transition={{ duration: 0.7, ease: EASE, delay: 0.3 }}
             className="mb-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.32em] text-juow-accent"
           >
-            <span className="h-px w-10 bg-juow-accent" /> Featured
+            Featured
             <span className="tabular-nums text-white/60">
               {pad(bannerIndex)} / {pad(HERO_BANNERS.length - 1)}
             </span>
@@ -465,20 +454,34 @@ export default function HomePage() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -24 }}
               transition={{ duration: 0.55, ease: EASE }}
+              className="flex items-end justify-between gap-6 sm:gap-10"
             >
-              <h1 className="max-w-[16ch] break-words font-[family-name:var(--font-display)] text-[clamp(3.25rem,12.5vw,11.5rem)] font-bold uppercase leading-[0.86] tracking-tight sm:max-w-none">
-                {banner.title}
-              </h1>
-              <p className="mt-5 flex items-center gap-3 text-xl sm:text-3xl">
-                <span className="h-[3px] w-12 bg-juow-accent sm:w-16" />
-                {banner.artistTo ? (
-                  <Link to={banner.artistTo} className="font-[family-name:var(--font-anton)] tracking-wide transition-colors hover:text-juow-accent">
-                    {banner.artist}
-                  </Link>
-                ) : (
-                  <span className="font-[family-name:var(--font-anton)] tracking-wide">{banner.artist}</span>
-                )}
-              </p>
+              <div className="min-w-0">
+                <h1 className="max-w-[14ch] break-words font-[family-name:var(--font-display)] text-[clamp(3rem,9.5vw,9rem)] font-bold uppercase leading-[0.88] tracking-tight sm:max-w-none">
+                  {banner.title}
+                </h1>
+                <h6 className="mt-2 text-xl font-thin sm:text-2xl md:text-[2.8em]">
+                  <span className="text-juow-accent">|</span>{' '}
+                  {banner.artistTo ? (
+                    <Link
+                      to={banner.artistTo}
+                      className="font-[family-name:var(--font-anton)] font-bold hover:text-juow-accent hover:underline"
+                    >
+                      {banner.artist}
+                    </Link>
+                  ) : (
+                    <span className="font-[family-name:var(--font-anton)] font-bold">{banner.artist}</span>
+                  )}
+                </h6>
+              </div>
+              {cover && (
+                <img
+                  src={cover}
+                  alt={`${banner.title} cover`}
+                  onError={handleImageError}
+                  className="hidden aspect-square w-40 shrink-0 rounded-[4px] border border-white/20 object-cover shadow-2xl sm:block md:w-52 lg:w-64 xl:w-72"
+                />
+              )}
             </motion.div>
           </AnimatePresence>
 
@@ -486,9 +489,9 @@ export default function HomePage() {
             <SweepButton
               as={Link}
               to={banner.listenTo}
-              className="inline-flex items-center gap-2 border-2 border-juow-accent bg-black/50 px-5 py-3 font-[family-name:var(--font-anton)] text-xs font-bold uppercase tracking-widest text-white backdrop-blur-sm transition-shadow duration-300 hover:shadow-[0_0_18px_4px_rgba(254,236,147,0.45)]"
+              className="border-2 border-juow-accent bg-black/60 px-4 py-2 font-[family-name:var(--font-anton)] text-xs font-bold uppercase tracking-widest text-white transition-shadow duration-300 hover:shadow-[0_0_18px_4px_rgba(254,236,147,0.55)]"
             >
-              <Play className="size-3.5 fill-current" /> Listen Now
+              Listen Now
             </SweepButton>
 
             {/* Numbered pager: prev / 01 02 / next */}
@@ -526,27 +529,6 @@ export default function HomePage() {
             </div>
           </div>
         </motion.div>
-
-        {/* The song's own blurb, as a frosted card. */}
-        <motion.aside
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.9, ease: EASE, delay: 0.8 }}
-          className="absolute bottom-20 right-10 z-10 hidden w-[23rem] rounded-[4px] border border-white/20 bg-white/10 p-5 text-sm leading-relaxed text-white/90 backdrop-blur-xl md:block lg:right-16 xl:right-[27rem]"
-        >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.p
-              key={banner.id}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.3 }}
-              className="line-clamp-[9]"
-            >
-              {banner.blurb}
-            </motion.p>
-          </AnimatePresence>
-        </motion.aside>
 
         <div className="pointer-events-none absolute bottom-6 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-2 text-[0.65rem] uppercase tracking-[0.3em] text-white/50 md:flex">
           Scroll
@@ -615,7 +597,7 @@ export default function HomePage() {
             as one section. */}
         <div id="featured" className="scroll-mt-24">
           <div className="mt-24 md:mt-36">
-            <SectionEyebrow n="01">Artists</SectionEyebrow>
+            <SectionEyebrow>Artists</SectionEyebrow>
             <SplitHeading
               text="RECOMMENDED ARTISTS"
               className="mt-4 font-[family-name:var(--font-anton)] text-[clamp(2.75rem,9vw,8rem)] uppercase leading-[0.92] tracking-tight text-juow-soft"
@@ -648,8 +630,7 @@ export default function HomePage() {
           {/* Who is this artist? */}
           <div className="relative grid items-center gap-12 py-16 md:py-28 lg:grid-cols-[1.05fr_1fr] lg:gap-20">
             <Reveal className="relative mx-auto w-full max-w-[30rem]">
-              <Vinyl className="absolute -right-10 top-10 size-[78%] sm:-right-24" />
-              <div className="relative aspect-[3/4] w-[86%]">
+              <div className="relative aspect-[3/4] w-full">
                 <AnimatePresence>
                   <motion.img
                     key={singer.img}
@@ -742,7 +723,7 @@ export default function HomePage() {
         {/* #songs wraps the heading and the track list (header scroll-spy section). */}
         <div id="songs" className="scroll-mt-24">
           <div className="mt-16 md:mt-28">
-            <SectionEyebrow n="02">Tracks</SectionEyebrow>
+            <SectionEyebrow>Tracks</SectionEyebrow>
             <SplitHeading
               text="RECOMMENDED TRACKS"
               className="mt-4 font-[family-name:var(--font-anton)] text-[clamp(2.75rem,9vw,8rem)] uppercase leading-[0.92] tracking-tight text-juow-soft"
@@ -810,7 +791,7 @@ export default function HomePage() {
         {/* ------------------------------------------------------------ CONTACT */}
         <div className="mt-24 grid scroll-mt-24 gap-12 pb-16 md:mt-36 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20" id="contact">
           <div>
-            <SectionEyebrow n="03">Say hello</SectionEyebrow>
+            <SectionEyebrow>Say hello</SectionEyebrow>
             <SplitHeading
               text="CONTACT"
               className="mt-4 font-[family-name:var(--font-anton)] text-[clamp(3.25rem,10vw,9rem)] uppercase leading-[0.9] tracking-tight text-juow-soft"
