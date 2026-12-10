@@ -32,9 +32,6 @@ export function ShortcutRow({ item }) {
   );
 }
 
-const THEME_ORDER = ['light', 'dark', 'default'];
-const THEME_NAMES = { light: 'Light', dark: 'Dark', default: 'Default (glass)' };
-
 const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 
 /**
@@ -45,7 +42,7 @@ const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAR
 export default function KeyboardShortcuts() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { theme, cycleTheme } = useTheme();
+  const { cycleTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState('');
 
@@ -69,7 +66,6 @@ export default function KeyboardShortcuts() {
       if (mod && !e.altKey && !e.shiftKey && key.toLowerCase() === 'm') {
         e.preventDefault();
         cycleTheme();
-        say(`Theme: ${THEME_NAMES[THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length]]}`);
         return;
       }
       if (mod && !e.altKey && key.toLowerCase() === 'i') {
@@ -109,7 +105,7 @@ export default function KeyboardShortcuts() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener(SHOW_SHORTCUTS_EVENT, onShow);
     };
-  }, [navigate, user, theme, cycleTheme]);
+  }, [navigate, user, cycleTheme]);
 
   return (
     <>

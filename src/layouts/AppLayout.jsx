@@ -40,8 +40,8 @@ function useHeaderConfig() {
     return { variant: 'section', menuItems: [], homeMenu: true };
   }
   if (profileMatch) {
-    // No sections of its own: always the home-style menu.
-    return { variant: 'section', menuItems: [], homeMenu: true };
+    // Profile has its own sidebar + header: no global header here.
+    return null;
   }
   if (exploreMatch) {
     // Like Profile: no sections of its own, so keep the home-style menu
@@ -62,7 +62,8 @@ export default function AppLayout() {
   // /artist keep their own song/artist-colored header and footer.
   // Derived from the header config (Home = 'home' variant; Explore and Profile
   // = the pages with the home-style menu) - no extra route matching needed.
-  const themedRoute = Boolean(headerConfig && (headerConfig.variant === 'home' || headerConfig.homeMenu));
+  const onProfile = Boolean(useMatch('/profile'));
+  const themedRoute = onProfile || Boolean(headerConfig && (headerConfig.variant === 'home' || headerConfig.homeMenu));
   useListeningTracker();
   useHashScroll();
 
