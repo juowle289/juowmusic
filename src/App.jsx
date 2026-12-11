@@ -19,6 +19,7 @@ import MusicLoader from '@/components/MusicLoader';
 const ArtistPage = lazy(() => import('@/pages/ArtistPage'));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
 const ExplorePage = lazy(() => import('@/pages/ExplorePage'));
+const ImportPage = lazy(() => import('@/pages/ImportPage'));
 const LyricSyncTool = lazy(() => import('@/pages/LyricSyncTool'));
 const PartyPage = lazy(() => import('@/pages/PartyPage'));
 
@@ -74,6 +75,14 @@ export default function App() {
             element={
               <Suspense fallback={<LazyFallback />}>
                 <ExplorePage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/import"
+            element={
+              <Suspense fallback={<LazyFallback />}>
+                <ImportPage />
               </Suspense>
             }
           />

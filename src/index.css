@@ -228,26 +228,34 @@ html:not(.dark) body:has(.themed) {
     color: #000;
   }
 
-  /* Scrollbars follow the mode: light = white track / black thumb,
-     dark = black track / white thumb. */
-  html {
-    scrollbar-color: var(--ui-fg) var(--ui);
+  /* Scrollbars: thumb only. The track is transparent everywhere (no bar background,
+     no corner box); the thumb follows the mode - dark thumb on light, light on dark. */
+  html,
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ui-fg) 38%, transparent) transparent;
   }
 
   ::-webkit-scrollbar {
     width: 0.6em;
     height: 0.6em;
-    background-color: var(--ui);
+    background: transparent;
   }
 
-  ::-webkit-scrollbar-track {
-    background-color: var(--ui);
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: var(--ui-fg);
-    border-radius: 0.3em;
-    border: 2px solid var(--ui);
+    background-color: color-mix(in srgb, var(--ui-fg) 38%, transparent);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--ui-fg) 62%, transparent);
   }
 
   /* Every clickable control shows a pointer cursor by default - buttons don't
@@ -634,5 +642,16 @@ html.glass .themed [class*="bg-page-fg/"] {
   }
   to {
     transform: translateX(-25%);
+  }
+}
+
+/* Player: placeholder bars while the waveform is being analysed. */
+@keyframes waveform-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.9;
   }
 }

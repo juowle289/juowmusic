@@ -40,6 +40,11 @@ export const usePlayerStore = create((set, get) => ({
   playlist: playableTracks,
   playlistIndex: -1,
   crossfadeEnabled: true,
+  // Listening Party host: loop the current song instead of moving on.
+  repeatOne: false,
+  setRepeatOne: (repeatOne) => set({ repeatOne }),
+  // true after the browser refused to start audio (no user gesture yet).
+  playbackBlocked: false,
   // { time, nonce } | null - a request from outside GlobalAudioPlayer (e.g.
   // clicking a lyric line) to jump the *real* <audio> element to a
   // timestamp. GlobalAudioPlayer owns the actual audio refs, so this is a

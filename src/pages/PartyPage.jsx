@@ -61,7 +61,7 @@ export default function PartyPage() {
   });
   const displayName = user?.displayName || user?.email || nickname;
   const [nicknameInput, setNicknameInput] = useState('');
-  const [gateDismissed, setGateDismissed] = useState(false);
+  const [listening, setListening] = useState(role === 'host'); // a guest has not tapped yet
   const [tab, setTab] = useState('chat');
   const [seenCount, setSeenCount] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -82,7 +82,10 @@ export default function PartyPage() {
   const listeners = Math.max(1, members.length);
   const roomTitle = role === 'host' ? 'Your room' : `${party?.hostName || 'Host'}'s room`;
   const unread = tab === 'chat' ? 0 : Math.max(0, messages.length - seenCount);
-  const needsGate = role === 'guest' && !displayName && !gateDismissed && !ended;
+  const playbackBlocked = usePlayerStore((s) => s.playbackBlocked);
+  // A guest's audio cannot start before their first tap (browser autoplay policy), and
+  // the gate comes back if the browser blocks playback again later.
+  const needsGate = role === 'guest' && !ended && (!listening || playbackBlocked);
 
   const saveNickname = () => {
     const trimmed = nicknameInput.trim();
@@ -93,6 +96,15 @@ export default function PartyPage() {
     } catch {
       // Nickname just won't persist across reloads - not worth blocking on.
     }
+  };
+
+  const startListening = (withName) => {
+    if (withName && !displayName) saveNickname();
+    const store = usePlayerStore.getState();
+    store.syncApi?.unlock?.(); // inside the tap: unlocks audio playback for this page
+    usePlayerStore.setState({ playbackBlocked: false });
+    if (party?.isPlaying) store.setPlaying(true);
+    setListening(true);
   };
 
   const switchTab = (next) => {
@@ -165,8 +177,8 @@ export default function PartyPage() {
       </header>
 
       {/* ------------------------------------------------- stage + sidebar */}
-      <div className="relative z-10 grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_26rem]">
-        <section className="relative flex min-h-0 items-center justify-center overflow-y-auto px-4 py-8 lg:py-6">
+      <div className="relative z-10 grid flex-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-1">
+        <section className="relative flex items-center justify-center px-4 py-6 lg:min-h-0 lg:overflow-hidden">
           <NowPlaying song={song} isPlaying={isPlaying} role={role} onReact={sendReaction} />
 
           {ended && (
@@ -230,10 +242,11 @@ export default function PartyPage() {
         <JoinGate
           hostName={party?.hostName}
           song={song}
+          needsNickname={!displayName}
           value={nicknameInput}
           onChange={setNicknameInput}
-          onJoin={saveNickname}
-          onSkip={() => setGateDismissed(true)}
+          onStart={startListening}
+          blocked={listening && playbackBlocked}
         />
       )}
 

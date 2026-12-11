@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate, NavLink, Outlet } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   BarChart3,
@@ -91,6 +91,9 @@ export default function AdminLayout() {
   const { user, initializing } = useAuth();
   const { isAdmin, loading: adminCheckLoading } = useIsAdmin();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const { pathname } = useLocation();
+  // Section title for the fixed top bar: the longest nav entry that matches the URL.
+  const section = [...NAV].sort((a, b) => b.to.length - a.to.length).find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to)))?.label ?? 'Admin';
 
   if (initializing || (user && adminCheckLoading)) {
     return (
@@ -120,7 +123,7 @@ export default function AdminLayout() {
   }
 
   return (
-    <div className="admin-scope flex min-h-screen bg-background text-foreground">
+    <div className="admin-scope min-h-screen bg-background text-foreground">
       {/* The whole site's shared UI kit (Button/Input/Textarea, plus any
           rounded-lg/xl we use directly) is built on one shared --radius
           variable. The public site barely rounds anything - this scopes a
@@ -128,7 +131,7 @@ export default function AdminLayout() {
           every single rounded-* class by hand. */}
       <style>{`.admin-scope { --radius: 2px; }`}</style>
       {/* Desktop sidebar */}
-      <aside className="hidden w-56 shrink-0 border-r border-sidebar-border bg-sidebar py-6 sm:block">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-56 overflow-y-auto border-r border-sidebar-border bg-sidebar py-6 sm:block">
         <div className="mb-8 flex items-center justify-between px-5">
           <Link to="/admin" className="font-[family-name:var(--font-anton)] text-lg tracking-wide text-sidebar-foreground">
             Juowle Admin
@@ -137,6 +140,17 @@ export default function AdminLayout() {
         </div>
         <SidebarNav />
       </aside>
+
+      {/* Desktop top bar - fixed, like the sidebar, so only the page content scrolls. */}
+      <header className="fixed left-56 right-0 top-0 z-20 hidden h-14 items-center justify-between gap-4 border-b border-border bg-background/85 px-10 backdrop-blur-md sm:flex">
+        <p className="font-[family-name:var(--font-anton)] text-lg uppercase tracking-wide text-foreground">{section}</p>
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="max-w-[16rem] truncate">{user.email}</span>
+          <Link to="/" className="underline-offset-4 hover:text-foreground hover:underline">
+            View site
+          </Link>
+        </div>
+      </header>
 
       {/* Mobile top bar */}
       <div className="fixed inset-x-0 top-0 z-40 flex items-center justify-between border-b border-sidebar-border bg-sidebar px-4 py-3 sm:hidden">
@@ -182,7 +196,7 @@ export default function AdminLayout() {
         </div>
       )}
 
-      <main className="min-w-0 flex-1 px-5 py-6 pt-20 sm:px-10 sm:py-10 sm:pt-10">
+      <main className="min-w-0 px-5 py-6 pt-20 sm:ml-56 sm:px-10 sm:pb-10 sm:pt-24">
         <Outlet />
       </main>
     </div>

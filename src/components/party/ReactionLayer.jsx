@@ -11,7 +11,7 @@ export default function ReactionLayer({ events }) {
         {events.map((e) => (
           <motion.span
             key={e.key}
-            className="absolute bottom-0 text-4xl drop-shadow-[0_4px_12px_rgba(0,0,0,0.5)] sm:text-5xl"
+            className="absolute bottom-0 text-4xl will-change-transform sm:text-5xl"
             style={{ left: `${e.x}%` }}
             initial={{ y: 40, opacity: 0, scale: 0.6, rotate: -8 }}
             animate={{ y: -e.rise, opacity: [0, 1, 1, 0], scale: [0.6, 1.15, 1, 0.9], rotate: [-8, 8, -4, 6] }}

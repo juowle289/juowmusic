@@ -3,7 +3,34 @@ import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { Check, Copy, Download, QrCode, X } from 'lucide-react';
 
-const LOGO_SRC = '/favicon.svg';
+const LOGO_URL = 'https://c47ipy4nf5mpbbsp.public.blob.vercel-storage.com/images/logo-juowmusic.png';
+const LOGO_FALLBACK = '/favicon.svg';
+
+/** The logo as a data: URL. An <svg> that is rasterised for the PNG download cannot
+ * load external images, so the logo has to be inlined; the same copy is used on screen. */
+function useInlineLogo() {
+  const [src, setSrc] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    const toDataUrl = async (url) => {
+      const blob = await (await fetch(url, { mode: 'cors' })).blob();
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    };
+    toDataUrl(LOGO_URL)
+      .catch(() => toDataUrl(LOGO_FALLBACK))
+      .then((data) => !cancelled && setSrc(data))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return src;
+}
 const QR_SIZE = 220;
 
 /**
@@ -15,6 +42,7 @@ export default function ShareRoomModal({ open, onClose, url }) {
   const shareUrl = url || (typeof window !== 'undefined' ? window.location.href : '');
   const [copied, setCopied] = useState(false);
   const qrWrapRef = useRef(null);
+  const logo = useInlineLogo();
 
   useEffect(() => {
     if (!open) return undefined;
@@ -98,7 +126,7 @@ export default function ShareRoomModal({ open, onClose, url }) {
             marginSize={0}
             bgColor="#ffffff"
             fgColor="#000000"
-            imageSettings={{ src: LOGO_SRC, height: 44, width: 44, excavate: true }}
+            imageSettings={logo ? { src: logo, height: 46, width: 46, excavate: true } : undefined}
           />
         </div>
 

@@ -1,4 +1,5 @@
-import { Pause, Play, Radio, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Pause, Play, Radio, Repeat1, SkipBack, SkipForward, Smile, Volume2, VolumeX } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getCatalog, shuffled } from '@/lib/trackCatalog';
@@ -36,17 +37,54 @@ function Range({ value, max, onChange, disabled, label }) {
   );
 }
 
+// Hover effects below never scale the *button* itself (its hit area would move
+// under the pointer and flicker between hover / not-hover). Colour changes only,
+// or the scale goes on an inner element while the button stays put.
+const ghostBtn = 'grid size-11 place-items-center rounded-full text-white/85 transition-colors duration-150 hover:bg-white/10 hover:text-white active:bg-white/20';
+
 /**
- * The room's stage: big cover, title, progress, transport controls (HOST ONLY),
- * your own volume, and one-tap reactions that float across everyone's screen.
- * Guests see a read-only progress bar - the host drives the room's playback.
+ * The room's stage - sized to fit the screen with NO scrolling: the cover shrinks
+ * on short windows instead. Host controls: previous / play-pause / next and
+ * repeat-this-song. Guests get a read-only progress bar. Reactions live behind a
+ * small toggle so they never take up room.
  */
 export default function NowPlaying({ song, isPlaying, role, onReact }) {
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
   const volume = usePlayerStore((s) => s.volume);
+  const repeatOne = usePlayerStore((s) => s.repeatOne);
   const store = usePlayerStore;
   const isHost = role === 'host';
+  const [reactOpen, setReactOpen] = useState(false);
+  const [cooling, setCooling] = useState(false);
+  const reactRef = useRef(null);
+
+  // Repeat applies to the song it was switched on for.
+  useEffect(() => {
+    store.getState().setRepeatOne(false);
+  }, [song?.slug, store]);
+
+  useEffect(() => {
+    if (!reactOpen) return undefined;
+    const onDown = (e) => !reactRef.current?.contains(e.target) && setReactOpen(false);
+    const onKey = (e) => e.key === 'Escape' && setReactOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown, { passive: true });
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [reactOpen]);
+
+  const react = (emoji) => {
+    const sent = onReact(emoji);
+    if (sent === false) {
+      setCooling(true); // flood guard said "too fast": dim the picker for a moment
+      setTimeout(() => setCooling(false), 1200);
+    }
+  };
 
   const startRandom = () => {
     const pick = shuffled(getCatalog())[0];
@@ -55,8 +93,8 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col items-center text-center">
-      {/* Cover */}
-      <div className="relative aspect-square w-[min(24rem,72vw)] lg:w-[min(26rem,38vh+8rem)]">
+      {/* Cover: width follows the window height on desktop so everything below it still fits. */}
+      <div className="relative aspect-square w-[min(18rem,62vw)] shrink-0 lg:w-[clamp(9rem,calc(100svh-25rem),26rem)]">
         <AnimatePresence mode="wait" initial={false}>
           {song ? (
             <motion.img
@@ -76,19 +114,13 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
             </div>
           )}
         </AnimatePresence>
-        {song && (
-          <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-[2px] bg-black/70 px-2 py-1 text-[0.62rem] font-semibold uppercase tracking-[0.18em] backdrop-blur-sm">
-            <span className={cn('size-1.5 rounded-full', isPlaying ? 'animate-pulse bg-juow-accent' : 'bg-white/40')} />
-            {isPlaying ? 'Playing' : 'Paused'}
-          </span>
-        )}
       </div>
 
       {/* Title */}
-      <div className="mt-7 w-full">
+      <div className="mt-5 w-full lg:mt-6">
         {song ? (
           <>
-            <h2 className="font-[family-name:var(--font-anton)] text-4xl leading-[0.95] sm:text-5xl">{song.songTitle}</h2>
+            <h2 className="font-[family-name:var(--font-anton)] text-3xl leading-[0.95] sm:text-4xl lg:text-[clamp(1.75rem,4.4vh,3rem)]">{song.songTitle}</h2>
             <p className="mt-2 text-base text-white/65">{song.artistName}</p>
           </>
         ) : (
@@ -96,7 +128,7 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
             <h2 className="font-[family-name:var(--font-anton)] text-3xl leading-[0.95] text-white/50">Nothing playing yet</h2>
             <p className="mt-2 text-sm text-white/55">{isHost ? 'Pick a song from Up next, or start with a random one.' : 'Waiting for the host to start the music…'}</p>
             {isHost && (
-              <button type="button" onClick={startRandom} className="mt-4 inline-flex h-10 items-center gap-2 rounded-[4px] bg-juow-accent px-4 text-sm font-semibold text-black hover:bg-juow-accent/90">
+              <button type="button" onClick={startRandom} className="mt-3 inline-flex h-10 items-center gap-2 rounded-[4px] bg-juow-accent px-4 text-sm font-semibold text-black transition-colors hover:bg-juow-accent/85">
                 <Play className="size-4 fill-black" /> Start with a random song
               </button>
             )}
@@ -105,7 +137,7 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
       </div>
 
       {/* Progress */}
-      <div className="mt-6 w-full">
+      <div className="mt-4 w-full lg:mt-5">
         <Range value={currentTime} max={duration} disabled={!isHost || !song} label="Seek" onChange={(t) => store.getState().requestSeek(t)} />
         <div className="mt-1 flex justify-between font-mono text-[0.7rem] tabular-nums text-white/50">
           <span>{fmt(currentTime)}</span>
@@ -113,32 +145,75 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
         </div>
       </div>
 
-      {/* Controls */}
-      <div className="mt-3 flex w-full items-center justify-between gap-4">
-        <div className="w-28 shrink-0" />
+      {/* Controls: [repeat · reactions]  [prev · play · next]  [volume] */}
+      <div className="mt-2 grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
+        <div className="flex items-center justify-start gap-1">
+          {isHost && (
+            <button
+              type="button"
+              onClick={() => store.getState().setRepeatOne(!repeatOne)}
+              aria-pressed={repeatOne}
+              aria-label={repeatOne ? 'Stop repeating this song' : 'Repeat this song'}
+              title={repeatOne ? 'Repeating this song' : 'Repeat this song'}
+              className={cn(ghostBtn, repeatOne && 'bg-juow-accent/15 text-juow-accent hover:bg-juow-accent/25 hover:text-juow-accent')}
+            >
+              <Repeat1 className="size-5" />
+            </button>
+          )}
+
+          <div ref={reactRef} className="relative">
+            <button type="button" onClick={() => setReactOpen((o) => !o)} aria-expanded={reactOpen} aria-label="Send a reaction" title="Reactions" className={cn(ghostBtn, reactOpen && 'bg-white/15 text-white')}>
+              <Smile className="size-5" />
+            </button>
+            <AnimatePresence>
+              {reactOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  transition={{ duration: 0.14 }}
+                  role="group"
+                  aria-label="Reactions"
+                  className={cn(
+                    'absolute bottom-[calc(100%+0.5rem)] left-0 z-30 flex gap-0.5 rounded-full border border-white/20 bg-[#0b0b0c]/95 p-1.5 shadow-2xl backdrop-blur-md transition-opacity',
+                    cooling && 'opacity-50',
+                  )}
+                >
+                  {REACTIONS.map((emoji) => (
+                    <button key={emoji} type="button" onClick={() => react(emoji)} aria-label={`React ${emoji}`} className="group grid size-10 place-items-center rounded-full text-xl hover:bg-white/10 active:bg-white/20">
+                      <span className="transition-transform duration-150 group-hover:scale-125 group-active:scale-90">{emoji}</span>
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+
         {isHost ? (
-          <div className="flex items-center gap-3" role="group" aria-label="Playback controls">
-            <button type="button" onClick={() => store.getState().prev()} className="grid size-11 place-items-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-white" aria-label="Previous">
+          <div className="flex items-center gap-2 sm:gap-3" role="group" aria-label="Playback controls">
+            <button type="button" onClick={() => store.getState().prev()} className={ghostBtn} aria-label="Previous">
               <SkipBack className="size-5 fill-current" />
             </button>
             <button
               type="button"
               onClick={() => (song ? store.getState().togglePlay() : startRandom())}
-              className="grid size-16 place-items-center rounded-full bg-white text-black transition-transform hover:scale-[1.05] active:scale-95"
+              className="grid size-16 place-items-center rounded-full bg-white text-black transition-colors duration-150 hover:bg-white/85 active:bg-white/70"
               aria-label={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? <Pause className="size-7 fill-black" /> : <Play className="ml-0.5 size-7 fill-black" />}
             </button>
-            <button type="button" onClick={() => store.getState().next()} className="grid size-11 place-items-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-white" aria-label="Next">
+            <button type="button" onClick={() => store.getState().next()} className={ghostBtn} aria-label="Next">
               <SkipForward className="size-5 fill-current" />
             </button>
           </div>
         ) : (
-          <p className="max-w-[15rem] text-xs leading-relaxed text-white/50">
-            <span className="font-semibold uppercase tracking-[0.16em] text-white/70">The host controls playback.</span> Your player follows automatically.
+          <p className="max-w-[12rem] text-[0.7rem] leading-snug text-white/50">
+            <span className="font-semibold uppercase tracking-[0.14em] text-white/70">The host controls playback.</span> Your player follows automatically.
           </p>
         )}
-        <label className="flex w-28 shrink-0 items-center justify-end gap-2 text-white/60">
+
+        <label className="flex items-center justify-end gap-2 text-white/60">
           <button type="button" onClick={() => store.getState().setVolume(volume > 0 ? 0 : 0.85)} aria-label={volume > 0 ? 'Mute' : 'Unmute'} className="hover:text-white">
             {volume > 0 ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
           </button>
@@ -150,18 +225,9 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
             value={volume}
             onChange={(e) => store.getState().setVolume(Number(e.target.value))}
             aria-label="Your volume"
-            className="h-1 w-16 cursor-pointer accent-white"
+            className="hidden h-1 w-16 cursor-pointer accent-white sm:block"
           />
         </label>
-      </div>
-
-      {/* Reactions */}
-      <div className="mt-6 flex items-center justify-center gap-1.5 rounded-full border border-white/15 bg-black/30 px-2 py-1.5 backdrop-blur-md" role="group" aria-label="Reactions">
-        {REACTIONS.map((emoji) => (
-          <button key={emoji} type="button" onClick={() => onReact(emoji)} aria-label={`React ${emoji}`} className="grid size-10 place-items-center rounded-full text-xl transition-transform hover:scale-125 hover:bg-white/10 active:scale-90">
-            {emoji}
-          </button>
-        ))}
       </div>
     </div>
   );

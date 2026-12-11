@@ -342,6 +342,13 @@ export default function ExplorePage() {
               <kbd className="absolute right-4 top-1/2 hidden -translate-y-1/2 rounded-[2px] border border-page-fg/20 px-2 py-0.5 font-mono text-xs text-juow-soft/40 sm:block">/</kbd>
             )}
           </motion.div>
+          <p className="mt-3 text-sm text-juow-soft/45">
+            Not in the catalogue?{' '}
+            <Link to="/import" className="text-juow-accent underline underline-offset-4 hover:no-underline">
+              Import a song from YouTube or Spotify
+            </Link>
+            .
+          </p>
         </header>
 
         {/* ------------------------------------------------------- live rooms */}

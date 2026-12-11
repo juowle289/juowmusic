@@ -2,17 +2,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  Expand,
-  Shrink,
-  ListMusic,
-  Blend,
-  Users,
-} from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, Expand, Shrink, ListMusic, Blend, Users, X, ChevronRight } from "lucide-react";
 import VinylDisc from "@/components/VinylDisc";
 import Waveform from "@/components/Waveform";
 import QueuePanel from "@/components/QueuePanel";
@@ -228,6 +218,7 @@ function SeekBar({
   compact = false,
   mutedColor,
   playedColor,
+  waveformLoading = false,
 }) {
   if (compact) {
     return (
@@ -262,6 +253,7 @@ function SeekBar({
     <div className="relative min-w-0 flex-1">
       <Waveform
         bars={waveform}
+        loading={waveformLoading}
         progress={value}
         mutedColor={mutedColor ?? (dark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)")}
         playedColor={playedColor ?? (dark ? "#feec93" : "#000")}
@@ -473,19 +465,49 @@ export default function GlobalAudioPlayer() {
   // of blending in at an arbitrary volume and correcting itself afterward.
   const upcomingGain = useLoudnessGain(nextTrack?.audioSrc);
 
+  const repeatOne = usePlayerStore((s) => s.repeatOne);
+  // Bar slid off the left edge (X button). The music keeps playing; a small tab with
+  // a ">" stays at the edge to bring it back. Remembered for this tab's session.
+  const [docked, setDocked] = useState(() => {
+    try {
+      return sessionStorage.getItem("juow-player-docked") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setDock = (value) => {
+    setDocked(value);
+    try {
+      sessionStorage.setItem("juow-player-docked", value ? "1" : "0");
+    } catch {
+      /* private mode: just not remembered */
+    }
+  };
   const engine = useAudioEngine({
-    crossfadeEnabled,
+    // Looping one song never crossfades into the next one.
+    crossfadeEnabled: crossfadeEnabled && !repeatOne,
     activeGain,
     upcomingGain,
     nextTrack,
     onTimeUpdate: setCurrentTime,
     onDurationChange: setDuration,
     onEnded: () => {
+      if (usePlayerStore.getState().repeatOne) {
+        engineRef.current.seek(0);
+        engineRef.current.play();
+        return;
+      }
       if (playlistIndex < playlist.length - 1) next();
       else setPlaying(false);
     },
     onAutoAdvance: next,
-    onPlaybackError: () => setPlaying(false),
+    onPlaybackError: (err) => {
+      setPlaying(false);
+      if (err?.name === 'NotAllowedError') usePlayerStore.setState({ playbackBlocked: true });
+    },
+    onPlaybackStarted: () => {
+      if (usePlayerStore.getState().playbackBlocked) usePlayerStore.setState({ playbackBlocked: false });
+    },
   });
 
   // Expose precise position / playbackRate / output latency to the Listening
@@ -498,6 +520,7 @@ export default function GlobalAudioPlayer() {
         getCurrentTime: () => engineRef.current.getCurrentTime(),
         setPlaybackRate: (r) => engineRef.current.setPlaybackRate(r),
         getOutputLatency: () => engineRef.current.getOutputLatency(),
+        unlock: () => engineRef.current.unlock(),
       },
     });
     return () => usePlayerStore.setState({ syncApi: null });
@@ -649,7 +672,7 @@ export default function GlobalAudioPlayer() {
   };
 
   const canPrev = playlistIndex > 0 || currentTime > 3;
-  const waveformBars = useWaveform(currentSong?.audioSrc);
+  const { bars: waveformBars, loading: waveformLoading } = useWaveform(currentSong?.audioSrc);
   const canNext = playlistIndex >= 0 && playlistIndex < playlist.length - 1;
 
   // Creating a room navigates to /party/:id, so being on that route means a
@@ -768,12 +791,15 @@ export default function GlobalAudioPlayer() {
                 key="full"
                 layoutId="player-shell"
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
+                animate={{ opacity: docked ? 0.001 : 1, x: docked ? "-125%" : 0 }}
                 exit={{ opacity: 0 }}
+                aria-hidden={docked || undefined}
+                inert={docked || undefined}
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}
                 className={cn(
                   "fixed inset-x-3 bottom-3 z-50 flex h-[4.5rem] items-center gap-1.5 rounded-[2px] border border-ui-fg/15 bg-ui/85 p-0 pr-1 shadow-[0_8px_28px_rgba(0,0,0,0.16)] backdrop-blur-2xl sm:inset-x-[10%] sm:bottom-[6%] sm:h-[4.25rem] sm:gap-3 sm:rounded-[2px] sm:border-ui-fg/30 sm:bg-ui/75 sm:p-0 sm:pr-2 sm:shadow-[0.1em_0.2em_0.8em_rgba(0,0,0,0.25)] [html.glass_&]:border-white/25 [html.glass_&]:bg-white/[0.16] [html.glass_&]:text-white [html.glass_&]:shadow-[0_8px_32px_rgba(0,0,0,0.4)] [html.glass_&]:backdrop-blur-2xl sm:[html.glass_&]:border-white/25 sm:[html.glass_&]:bg-white/[0.16]",
                   NO_CALLOUT,
+                  docked && "pointer-events-none",
                 )}
                 onTouchStart={handleBarTouchStart}
                 onTouchMove={handleBarTouchMove}
@@ -898,6 +924,7 @@ export default function GlobalAudioPlayer() {
                     onChange={handleSeekChange}
                     onCommit={handleSeekCommit}
                     waveform={waveformBars}
+                    waveformLoading={waveformLoading}
                     mutedColor={onDark ? "rgba(255,255,255,0.3)" : undefined}
                     playedColor={onDark ? "#ffffff" : undefined}
                   />
@@ -1011,7 +1038,37 @@ export default function GlobalAudioPlayer() {
                 >
                   <Expand className="size-5" />
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDock(true)}
+                  aria-label="Hide player"
+                  title="Hide player (music keeps playing)"
+                  className="shrink-0 rounded-full p-1.5 text-ui-fg/60 transition-colors hover:text-ui-fg"
+                >
+                  <X className="size-5" />
+                </button>
               </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* The docked bar leaves a small tab peeking out of the left edge. */}
+          <AnimatePresence>
+            {docked && !isMini && (
+              <motion.button
+                key="dock-tab"
+                type="button"
+                onClick={() => setDock(false)}
+                aria-label="Show player"
+                title="Show player"
+                initial={{ x: "-100%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "-100%" }}
+                transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                className="fixed bottom-3 left-0 z-50 grid h-[4.5rem] w-6 place-items-center rounded-r-[4px] border border-l-0 border-ui-fg/25 bg-ui/85 text-ui-fg shadow-lg backdrop-blur-2xl transition-colors hover:bg-ui sm:bottom-[6%] sm:h-[4.25rem] [html.glass_&]:border-white/25 [html.glass_&]:bg-white/[0.16] [html.glass_&]:text-white"
+              >
+                <ChevronRight className="size-4" />
+              </motion.button>
             )}
           </AnimatePresence>
 
@@ -1153,6 +1210,7 @@ export default function GlobalAudioPlayer() {
                     onCommit={handleSeekCommit}
                     dark
                     waveform={waveformBars}
+                    waveformLoading={waveformLoading}
                   />
                   <span className="w-10 shrink-0 text-xs tabular-nums text-white/70">
                     -{formatTime(remaining)}
