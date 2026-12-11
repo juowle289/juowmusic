@@ -34,6 +34,7 @@ import {
   Info,
   Keyboard,
   ChevronLeft,
+  Download,
   LogOut,
   Menu,
   X,
@@ -429,6 +430,13 @@ export default function ProfilePage() {
             <SidebarTabButton active={tab === "library"} onClick={() => goTab("library")} icon={Heart}>
               Library
             </SidebarTabButton>
+            <Link
+              to="/import"
+              className="flex w-full items-center gap-2.5 rounded-[4px] px-3 py-2 text-left text-sm font-medium whitespace-nowrap text-juow-soft/60 transition-colors hover:bg-page-fg/5 hover:text-juow-soft"
+            >
+              <Download className="size-4 shrink-0" />
+              Import music
+            </Link>
             <SidebarTabButton active={tab === "activity"} onClick={() => goTab("activity")} icon={ScrollText}>
               {t("settings.tab.activity")}
             </SidebarTabButton>
@@ -494,7 +502,7 @@ export default function ProfilePage() {
 
       {/* Right: header + main */}
       <div className="md:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-page-fg/10 bg-page/80 px-4 backdrop-blur-md sm:px-8 [html.glass_&]:border-white/15 [html.glass_&]:bg-white/[0.1] [html.glass_&]:backdrop-blur-2xl">
+        <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center gap-3 border-b border-page-fg/10 bg-page/80 px-4 backdrop-blur-md sm:px-8 md:left-64 [html.glass_&]:border-white/15 [html.glass_&]:bg-white/[0.1] [html.glass_&]:backdrop-blur-2xl">
           <button type="button" onClick={() => setNavOpen(true)} aria-label="Open menu" className="rounded-[2px] p-1.5 text-juow-soft hover:text-juow-accent md:hidden">
             <Menu className="size-5" />
           </button>
@@ -517,7 +525,7 @@ export default function ProfilePage() {
           <SearchBox fixedLook={false} />
         </header>
 
-        <main className="w-full px-4 pb-32 pt-8 sm:px-8">
+        <main className="w-full px-4 pb-32 pt-24 sm:px-8">
           <div className="mx-auto max-w-6xl">
           <div className="min-w-0">
             {tab === "overview" && (

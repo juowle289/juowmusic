@@ -21,6 +21,7 @@ function useHeaderConfig() {
   const lyricMatch = useMatch('/lyrics/:slug');
   const artistMatch = useMatch('/artist/:slug');
   const exploreMatch = useMatch('/explore');
+  const importMatch = useMatch('/import');
   const profileMatch = useMatch('/profile');
   const { pathname } = useLocation();
 
@@ -43,7 +44,7 @@ function useHeaderConfig() {
     // Profile has its own sidebar + header: no global header here.
     return null;
   }
-  if (exploreMatch) {
+  if (exploreMatch || importMatch) {
     // Like Profile: no sections of its own, so keep the home-style menu
     // (Artists / Tracks / Contact) next to Explore.
     return { variant: 'section', menuItems: [], homeMenu: true };

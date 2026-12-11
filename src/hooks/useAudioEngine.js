@@ -37,6 +37,7 @@ export default function useAudioEngine({
   onEnded,
   onAutoAdvance,
   onPlaybackError,
+  onPlaybackStarted,
 }) {
   const audioARef = useRef(null);
   const audioBRef = useRef(null);
@@ -61,6 +62,7 @@ export default function useAudioEngine({
     onEnded,
     onAutoAdvance,
     onPlaybackError,
+    onPlaybackStarted,
   });
 
   useEffect(() => {
@@ -79,6 +81,7 @@ export default function useAudioEngine({
       onEnded,
       onAutoAdvance,
       onPlaybackError,
+      onPlaybackStarted,
     };
   });
 
@@ -314,7 +317,34 @@ export default function useAudioEngine({
       ctxRef.current?.resume?.();
       rampPlaybackGain(1);
       const audio = audioRefs[activeKeyRef.current].current;
-      audio?.play().catch(() => callbacksRef.current.onPlaybackError());
+      // `err` tells a browser autoplay block (NotAllowedError: nobody has clicked
+      // the page yet) apart from a harmless interruption (play() cut short by pause()).
+      audio?.play().then(() => callbacksRef.current.onPlaybackStarted?.()).catch((err) => callbacksRef.current.onPlaybackError(err));
+    },
+
+    /** Call from a click/tap handler. Browsers refuse to start audio until the
+     * person has interacted with the page (Safari/iOS even want each <audio>
+     * element "touched" inside a gesture) - a Listening Party guest who arrives via
+     * an invite link has not, so their room stayed silent. This resumes the audio
+     * context and primes any element that has no track yet with a silent clip. */
+    unlock() {
+      ensureContext();
+      ctxRef.current?.resume?.();
+      const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+      for (const key of ['A', 'B']) {
+        const a = audioRefs[key].current;
+        if (!a || a.currentSrc) continue; // already holds a real track: play() will start it
+        a.src = SILENT;
+        a.play()
+          .then(() => {
+            if (a.src === SILENT) {
+              a.pause();
+              a.removeAttribute('src');
+              a.load();
+            }
+          })
+          .catch(() => {});
+      }
     },
 
     pause() {

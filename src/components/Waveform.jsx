@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 const BAR_COUNT = 150;
 const FLAT_BARS = Array.from({ length: BAR_COUNT }, () => 0.35);
+const SKELETON_BARS = Array.from({ length: BAR_COUNT }, (_, i) => 0.28 + 0.22 * Math.abs(Math.sin(i / 6)));
 
 // On a narrow mobile seek bar, cramming all 150 bars into ~100-150px real
 // pixels makes each one sub-pixel thin - they blur together into visual
@@ -40,7 +41,7 @@ function downsample(data, targetCount) {
  * stretched on screen - simpler and more robust than trying to keep two
  * separately-sized flexbox bar rows in sync.
  */
-export default function Waveform({ bars, progress = 0, mutedColor = 'rgba(0,0,0,0.25)', playedColor = '#000' }) {
+export default function Waveform({ bars, loading = false, progress = 0, mutedColor = 'rgba(0,0,0,0.25)', playedColor = '#000' }) {
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches,
   );
@@ -52,13 +53,14 @@ export default function Waveform({ bars, progress = 0, mutedColor = 'rgba(0,0,0,
     return () => mq.removeEventListener('change', handleChange);
   }, []);
 
-  const source = bars ?? FLAT_BARS;
+  // While the file is still being analysed: a gently pulsing placeholder instead of a dead flat line.
+  const source = bars ?? (loading ? SKELETON_BARS : FLAT_BARS);
   const data = isMobile ? downsample(source, MOBILE_BAR_COUNT) : source;
   const n = data.length;
   const clipWidth = Math.max(0, Math.min(100, progress)) / 100 * n;
 
   return (
-    <svg viewBox={`0 0 ${n} 40`} preserveAspectRatio="none" className="h-8 w-full" aria-hidden>
+    <svg viewBox={`0 0 ${n} 40`} preserveAspectRatio="none" className="h-8 w-full" role={loading && !bars ? 'progressbar' : undefined} aria-busy={loading && !bars ? true : undefined} aria-label={loading && !bars ? 'Analysing audio' : undefined} aria-hidden={loading && !bars ? undefined : true}>
       <defs>
         <clipPath id="waveform-played-clip">
           <rect x="0" y="0" width={clipWidth} height="40" />
@@ -67,7 +69,18 @@ export default function Waveform({ bars, progress = 0, mutedColor = 'rgba(0,0,0,
 
       {data.map((v, i) => {
         const h = Math.max(4, v * 36);
-        return <rect key={i} x={i + 0.15} y={(40 - h) / 2} width="0.7" height={h} rx="0.35" fill={mutedColor} />;
+        return (
+          <rect
+            key={i}
+            x={i + 0.15}
+            y={(40 - h) / 2}
+            width="0.7"
+            height={h}
+            rx="0.35"
+            fill={mutedColor}
+            style={!bars && loading ? { animation: 'waveform-pulse 1.3s ease-in-out infinite', animationDelay: `${(i % 30) * 40}ms` } : undefined}
+          />
+        );
       })}
 
       <g clipPath="url(#waveform-played-clip)">

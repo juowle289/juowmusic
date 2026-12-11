@@ -135,7 +135,7 @@ function SplitHeading({ text, as: Tag = 'h2', className, delay = 0, ...props }) 
 
 function SectionEyebrow({ children }) {
   return (
-    <Reveal className="text-xs font-semibold uppercase tracking-[0.3em] text-juow-accent" y={12}>
+    <Reveal className="text-center font-[family-name:var(--font-anton)] text-2xl uppercase tracking-[0.28em] text-juow-accent sm:text-3xl md:text-4xl" y={12}>
       {children}
     </Reveal>
   );
@@ -433,7 +433,7 @@ export default function HomePage() {
 
         <motion.div
           style={{ y: captionY, opacity: captionOpacity }}
-          className="relative z-10 flex h-full flex-col justify-end px-5 pb-28 sm:px-10 md:pb-20 lg:px-16"
+          className="relative z-10 flex h-full flex-col justify-center px-5 pb-12 pt-24 sm:px-10 lg:px-16"
         >
           <motion.p
             initial={{ opacity: 0, x: -16 }}
@@ -600,7 +600,7 @@ export default function HomePage() {
             <SectionEyebrow>Artists</SectionEyebrow>
             <SplitHeading
               text="RECOMMENDED ARTISTS"
-              className="mt-4 font-[family-name:var(--font-anton)] text-[clamp(2.75rem,9vw,8rem)] uppercase leading-[0.92] tracking-tight text-juow-soft"
+              className="mt-4 justify-center text-center font-[family-name:var(--font-anton)] text-[clamp(2.75rem,9vw,8rem)] uppercase leading-[0.92] tracking-tight text-juow-soft"
             />
           </div>
 
@@ -726,7 +726,7 @@ export default function HomePage() {
             <SectionEyebrow>Tracks</SectionEyebrow>
             <SplitHeading
               text="RECOMMENDED TRACKS"
-              className="mt-4 font-[family-name:var(--font-anton)] text-[clamp(2.75rem,9vw,8rem)] uppercase leading-[0.92] tracking-tight text-juow-soft"
+              className="mt-4 justify-center text-center font-[family-name:var(--font-anton)] text-[clamp(2.75rem,9vw,8rem)] uppercase leading-[0.92] tracking-tight text-juow-soft"
             />
           </div>
 
@@ -794,9 +794,9 @@ export default function HomePage() {
             <SectionEyebrow>Say hello</SectionEyebrow>
             <SplitHeading
               text="CONTACT"
-              className="mt-4 font-[family-name:var(--font-anton)] text-[clamp(3.25rem,10vw,9rem)] uppercase leading-[0.9] tracking-tight text-juow-soft"
+              className="mt-4 justify-center text-center font-[family-name:var(--font-anton)] text-[clamp(3.25rem,10vw,9rem)] uppercase leading-[0.9] tracking-tight text-juow-soft"
             />
-            <Reveal delay={0.3} className="mt-6 hidden lg:block">
+            <Reveal delay={0.3} className="mt-6 hidden justify-center lg:flex">
               <Vinyl className="size-48 opacity-90" />
             </Reveal>
           </div>

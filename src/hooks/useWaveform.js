@@ -19,18 +19,23 @@ const cache = new Map();
  * plays of the same track.
  */
 export default function useWaveform(audioSrc) {
-  const [bars, setBars] = useState(() => cache.get(audioSrc) ?? null);
+  const [state, setState] = useState(() => {
+    const hit = cache.get(audioSrc);
+    return { src: audioSrc, bars: hit ?? null, loading: Boolean(audioSrc) && !hit };
+  });
 
   useEffect(() => {
     if (!audioSrc) return undefined;
 
     const cached = cache.get(audioSrc);
     if (cached) {
-      setBars(cached);
+      setState({ src: audioSrc, bars: cached, loading: false });
       return undefined;
     }
 
-    setBars(null);
+    // Decoding the whole file takes a moment: say so, so the flat placeholder is
+    // not mistaken for a broken player.
+    setState({ src: audioSrc, bars: null, loading: true });
     let cancelled = false;
 
     (async () => {
@@ -55,12 +60,12 @@ export default function useWaveform(audioSrc) {
         const normalized = peaks.map((v) => v / max);
 
         cache.set(audioSrc, normalized);
-        if (!cancelled) setBars(normalized);
+        if (!cancelled) setState({ src: audioSrc, bars: normalized, loading: false });
         ctx.close?.();
       } catch {
         // Decoding can fail (unsupported format, CORS, etc.) - the seek bar
         // just falls back to its plain flat-line rendering.
-        if (!cancelled) setBars(null);
+        if (!cancelled) setState({ src: audioSrc, bars: null, loading: false });
       }
     })();
 
@@ -69,5 +74,7 @@ export default function useWaveform(audioSrc) {
     };
   }, [audioSrc]);
 
-  return bars;
+  // A stale result for the previous song must never be drawn for the new one.
+  const fresh = state.src === audioSrc;
+  return { bars: fresh ? state.bars : null, loading: fresh ? state.loading : Boolean(audioSrc) };
 }
