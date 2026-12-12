@@ -1,5 +1,6 @@
 import { useTheme } from "@/components/ThemeProvider";
 import { ytBridge } from "@/lib/ytBridge";
+import { isYouTubeSong } from "@/lib/partySong";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -326,7 +327,7 @@ export default function GlobalAudioPlayer() {
 
   // A YouTube song is played by YouTube's own iframe (components/party/PartyYouTube),
   // not by the <audio> engine: this component only keeps the engine quiet for it.
-  const isYouTube = currentSong?.sourceType === "youtube";
+  const isYouTube = isYouTubeSong(currentSong);
 
   const [isFullscreen, setFullscreen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -523,15 +524,15 @@ export default function GlobalAudioPlayer() {
     usePlayerStore.setState({
       syncApi: {
         getCurrentTime: () =>
-          usePlayerStore.getState().currentSong?.sourceType === "youtube"
+          isYouTubeSong(usePlayerStore.getState().currentSong)
             ? ytBridge.getCurrentTime()
             : engineRef.current.getCurrentTime(),
         setPlaybackRate: (r) => {
           // YouTube only has coarse speeds: guests catch up by seeking instead.
-          if (usePlayerStore.getState().currentSong?.sourceType !== "youtube") engineRef.current.setPlaybackRate(r);
+          if (!isYouTubeSong(usePlayerStore.getState().currentSong)) engineRef.current.setPlaybackRate(r);
         },
         getOutputLatency: () =>
-          usePlayerStore.getState().currentSong?.sourceType === "youtube" ? 0 : engineRef.current.getOutputLatency(),
+          isYouTubeSong(usePlayerStore.getState().currentSong) ? 0 : engineRef.current.getOutputLatency(),
         unlock: () => {
           engineRef.current.unlock();
           ytBridge.unlock();
@@ -597,7 +598,7 @@ export default function GlobalAudioPlayer() {
       liveDuration,
     );
     const live = usePlayerStore.getState().currentSong;
-    if (live?.sourceType === "youtube") ytBridge.seek(nextTime, live.videoId);
+    if (isYouTubeSong(live)) ytBridge.seek(nextTime, live.videoId);
     else engine.seek(nextTime);
     seek(nextTime);
   };

@@ -11,7 +11,7 @@ import { ARTISTS_BY_SLUG } from '@/data/artists';
 import { ALL_ARTISTS } from '@/data/recommendedArtists';
 import { BUILTIN_COUNTRIES, findCountry } from '@/data/countries';
 import { SONG_COUNTRY_ID, COUNTRY_NAMES_BY_ID } from '@/data/songCountries';
-import { usePublicSongsStore } from '@/lib/publicSongsCache';
+import { probeSongBySlug, usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useAuth } from '@/context/AuthContext';
@@ -266,6 +266,13 @@ export default function ExplorePage() {
       }),
     [artists, countryId, needle],
   );
+
+  // Nothing matched? The index may predate a new song - read it by its slug instead.
+  useEffect(() => {
+    if (needle.length < 3 || filteredSongs.length > 0) return undefined;
+    const timer = setTimeout(() => probeSongBySlug(needle).catch(() => {}), 500);
+    return () => clearTimeout(timer);
+  }, [needle, filteredSongs.length]);
 
   // ---- playback + rooms ----------------------------------------------------------
   const currentSlug = usePlayerStore((s) => s.currentSong?.slug);

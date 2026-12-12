@@ -6,6 +6,7 @@ import { getCatalog, shuffled } from '@/lib/trackCatalog';
 import { REACTIONS } from '@/lib/partyEmojis';
 import { handleImageError } from '@/lib/imageFallback';
 import PartyYouTube from '@/components/party/PartyYouTube';
+import { isYouTubeSong } from '@/lib/partySong';
 import { cn } from '@/lib/utils';
 
 const fmt = (s) => {
@@ -56,7 +57,7 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
   const repeatOne = usePlayerStore((s) => s.repeatOne);
   const store = usePlayerStore;
   const isHost = role === 'host';
-  const isYouTube = song?.sourceType === 'youtube';
+  const isYouTube = isYouTubeSong(song);
   const [reactOpen, setReactOpen] = useState(false);
   const [cooling, setCooling] = useState(false);
   const reactRef = useRef(null);
@@ -92,7 +93,7 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
   // video needs the explicit seek).
   const goPrev = () => {
     const s = store.getState();
-    if (s.currentSong?.sourceType === 'youtube' && s.currentTime > 3) s.requestSeek(0);
+    if (isYouTubeSong(s.currentSong) && s.currentTime > 3) s.requestSeek(0);
     else s.prev();
   };
 

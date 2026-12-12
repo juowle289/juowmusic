@@ -6,7 +6,7 @@ import { Eye, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/components/ThemeProvider';
 import { searchAll } from '@/data/songs';
-import { usePublicSongsStore } from '@/lib/publicSongsCache';
+import { probeSongBySlug, usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 import { handleImageError } from '@/lib/imageFallback';
 
@@ -49,6 +49,8 @@ export default function SearchBox({ fixedLook = true }) {
     const timer = setTimeout(() => {
       usePublicSongsStore.getState().refreshIfStale();
       usePublicArtistsStore.getState().refreshIfStale?.();
+      // The index may be missing the song altogether: look it up by its slug.
+      probeSongBySlug(query).catch(() => {});
     }, 500);
     return () => clearTimeout(timer);
   }, [query, hasResults]);

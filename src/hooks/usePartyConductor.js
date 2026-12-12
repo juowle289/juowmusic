@@ -5,6 +5,7 @@ import { useLikesStore } from '@/stores/useLikesStore';
 import useResolvedTracks from '@/hooks/useResolvedTracks';
 import { usePublicSongsStore } from '@/lib/publicSongsCache';
 import { getCatalog, shuffled } from '@/lib/trackCatalog';
+import { isYouTubeSong } from '@/lib/partySong';
 
 const UPCOMING_MIN = 4; // always keep this many songs lined up after the current one
 const RECENT_MEMORY = 5; // don't pick a random song that played in the last N
@@ -49,7 +50,7 @@ export default function usePartyConductor(active) {
     const seen = new Set([current.slug]);
     const upcoming = [];
     const take = (t) => {
-      if ((t?.audioSrc || t?.sourceType === 'youtube') && !seen.has(t.slug)) {
+      if ((t?.audioSrc || isYouTubeSong(t)) && !seen.has(t.slug)) {
         seen.add(t.slug);
         upcoming.push(t);
       }

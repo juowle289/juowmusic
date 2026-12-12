@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Check, ChevronLeft, Copy, ListMusic, Loader2, LogOut, MessageCircle, QrCode, Users } from 'lucide-react';
+import { Check, ChevronLeft, Copy, ListMusic, Loader2, LogOut, MessageCircle, PanelRightClose, PanelRightOpen, QrCode, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { usePartySync } from '@/hooks/usePartySync';
 import usePartyConductor from '@/hooks/usePartyConductor';
@@ -14,12 +14,14 @@ import ListenersPanel from '@/components/party/ListenersPanel';
 import JoinGate from '@/components/party/JoinGate';
 import ShareRoomModal from '@/components/party/ShareRoomModal';
 import { isHostOfParty } from '@/lib/party';
+import { isYouTubeSong } from '@/lib/partySong';
 import { summarize, usePartyMetrics } from '@/lib/partyMetrics';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { cn } from '@/lib/utils';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 
 const NICKNAME_KEY = 'juowmusic-party-nickname';
+const PANEL_KEY = 'juowmusic-party-panel';
 const TABS = [
   ['chat', 'Chat', MessageCircle],
   ['queue', 'Up next', ListMusic],
@@ -63,6 +65,14 @@ export default function PartyPage() {
   const [nicknameInput, setNicknameInput] = useState('');
   const [listening, setListening] = useState(role === 'host'); // a guest has not tapped yet
   const [tab, setTab] = useState('chat');
+  // The side panel (Chat / Up next / Room) can be folded away to give the stage the whole screen.
+  const [panelOpen, setPanelOpen] = useState(() => {
+    try {
+      return localStorage.getItem(PANEL_KEY) !== 'closed';
+    } catch {
+      return true;
+    }
+  });
   const [seenCount, setSeenCount] = useState(0);
   const [copied, setCopied] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -75,13 +85,15 @@ export default function PartyPage() {
 
   const localSong = usePlayerStore((s) => s.currentSong);
   const localIsPlaying = usePlayerStore((s) => s.isPlaying);
-  const song = party?.song ?? (role === 'host' ? localSong : null);
+  // The host's own player is what is actually sounding; the room document trails it by a write.
+  // (A guest only ever has the document.)
+  const song = role === 'host' ? (localSong ?? party?.song ?? null) : (party?.song ?? null);
   const isPlaying = role === 'host' ? localIsPlaying : !!party?.isPlaying;
 
   const ended = Boolean(party?.ended && role === 'guest');
   const listeners = Math.max(1, members.length);
   const roomTitle = role === 'host' ? 'Your room' : `${party?.hostName || 'Host'}'s room`;
-  const unread = tab === 'chat' ? 0 : Math.max(0, messages.length - seenCount);
+  const unread = panelOpen && tab === 'chat' ? 0 : Math.max(0, messages.length - seenCount);
   const playbackBlocked = usePlayerStore((s) => s.playbackBlocked);
   // A guest's audio cannot start before their first tap (browser autoplay policy), and
   // the gate comes back if the browser blocks playback again later.
@@ -112,8 +124,8 @@ export default function PartyPage() {
   useEffect(
     () => () => {
       usePlayerStore.setState((st) => {
-        const playlist = st.playlist.filter((t) => t.sourceType !== 'youtube');
-        const stillPlaying = st.currentSong && st.currentSong.sourceType !== 'youtube';
+        const playlist = st.playlist.filter((t) => !isYouTubeSong(t));
+        const stillPlaying = st.currentSong && !isYouTubeSong(st.currentSong);
         return {
           playlist,
           currentSong: stillPlaying ? st.currentSong : null,
@@ -126,6 +138,18 @@ export default function PartyPage() {
     },
     [],
   );
+
+  const togglePanel = () => {
+    // Folding the panel away while on Chat: whatever arrives afterwards counts as unread.
+    if (panelOpen && tab === 'chat') setSeenCount(messages.length);
+    const next = !panelOpen;
+    setPanelOpen(next);
+    try {
+      localStorage.setItem(PANEL_KEY, next ? 'open' : 'closed');
+    } catch {
+      // not remembered - fine
+    }
+  };
 
   const switchTab = (next) => {
     if (tab === 'chat') setSeenCount(messages.length);
@@ -197,7 +221,7 @@ export default function PartyPage() {
       </header>
 
       {/* ------------------------------------------------- stage + sidebar */}
-      <div className="relative z-10 grid flex-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-1">
+      <div className={cn('relative z-10 grid flex-1 lg:min-h-0 lg:grid-rows-1 lg:transition-[grid-template-columns] lg:duration-300', panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_26rem]' : 'lg:grid-cols-[minmax(0,1fr)_0rem]')}>
         <section className="relative flex items-center justify-center px-4 py-6 lg:min-h-0 lg:overflow-hidden">
           <NowPlaying song={song} isPlaying={isPlaying} role={role} onReact={sendReaction} />
 
@@ -219,8 +243,16 @@ export default function PartyPage() {
           )}
         </section>
 
-        <aside className="flex h-[32rem] min-h-0 flex-col border-t border-white/10 bg-black/35 backdrop-blur-xl lg:h-auto lg:border-l lg:border-t-0">
-          <div className="grid shrink-0 grid-cols-3 border-b border-white/10" role="tablist" aria-label="Room sections">
+        <aside
+          aria-hidden={!panelOpen || undefined}
+          inert={!panelOpen || undefined}
+          className={cn(
+            'flex min-h-0 flex-col overflow-hidden border-white/10 bg-black/35 backdrop-blur-xl transition-[height] duration-300 lg:h-auto lg:border-l lg:border-t-0',
+            panelOpen ? 'h-[32rem] border-t' : 'h-0 border-t-0 lg:border-l-0',
+          )}
+        >
+          <div className="flex shrink-0 items-stretch border-b border-white/10">
+          <div className="grid flex-1 grid-cols-3" role="tablist" aria-label="Room sections">
             {TABS.map(([id, label, Icon]) => (
               <button
                 key={id}
@@ -239,8 +271,12 @@ export default function PartyPage() {
               </button>
             ))}
           </div>
+          <button type="button" onClick={togglePanel} aria-label="Collapse panel" title="Collapse panel" className="grid w-11 shrink-0 place-items-center border-l border-white/10 text-white/60 transition-colors hover:bg-white/5 hover:text-white">
+            <PanelRightClose className="size-4" />
+          </button>
+          </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto w-[26rem] max-w-full">
             {tab === 'chat' && (
               <ChatPanel
                 messages={messages}
@@ -257,6 +293,20 @@ export default function PartyPage() {
           </div>
         </aside>
       </div>
+
+      {!panelOpen && (
+        <button
+          type="button"
+          onClick={togglePanel}
+          aria-label="Open chat and queue"
+          title="Chat, queue and room"
+          className="fixed bottom-4 right-4 z-30 inline-flex h-11 items-center gap-2 rounded-full border border-white/25 bg-[#0b0b0c]/90 px-4 text-xs font-semibold uppercase tracking-wider text-white shadow-xl backdrop-blur-md transition-colors hover:border-juow-accent hover:text-juow-accent lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-24 lg:-translate-y-1/2 lg:flex-col lg:justify-center lg:gap-1.5 lg:rounded-l-[4px] lg:rounded-r-none lg:border-r-0 lg:px-2.5"
+        >
+          <PanelRightOpen className="size-4" />
+          <span className="lg:[writing-mode:vertical-rl]">Chat</span>
+          {unread > 0 && <span className="grid min-w-4 place-items-center rounded-full bg-juow-accent px-1 text-[0.6rem] font-bold text-black">{unread > 9 ? '9+' : unread}</span>}
+        </button>
+      )}
 
       {needsGate && (
         <JoinGate

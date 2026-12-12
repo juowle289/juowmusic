@@ -15,7 +15,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getServerNow, startClockSync, useClockStore } from '@/lib/clockSync';
 import { usePartyMetrics } from '@/lib/partyMetrics';
 import { expectedPosition, planCorrection, smoothDrift, SYNC_PARAMS, YT_SYNC_PARAMS } from '@/lib/syncMath';
-import { partySongFields } from '@/lib/partySong';
+import { isYouTubeSong, partySongFields } from '@/lib/partySong';
 import { ensureFirebaseUser } from '@/lib/ensureAuth';
 import { usePartyHostStore } from '@/lib/partyHostStore';
 
@@ -153,7 +153,7 @@ export function usePartySync(partyId, role, displayName) {
       driftEmaRef.current = planState.first ? drift : smoothDrift(driftEmaRef.current, drift);
       // A YouTube video can only change speed in coarse steps and seeks cost a re-buffer,
       // so it is corrected by (rarer) seeks alone, with a looser tolerance.
-      const params = store.currentSong?.sourceType === 'youtube' ? YT_SYNC_PARAMS : SYNC_PARAMS;
+      const params = isYouTubeSong(store.currentSong) ? YT_SYNC_PARAMS : SYNC_PARAMS;
       const plan = planCorrection(driftEmaRef.current, performance.now(), planState, params);
       planRef.current = plan.state;
       const decision = plan;

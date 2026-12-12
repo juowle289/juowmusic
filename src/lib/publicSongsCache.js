@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { db } from '@/firebase';
 import { escapeHtml, textToParagraphs } from '@/lib/escapeHtml';
 import { lyricsToHtml } from '@/lib/lyricText';
+import { slugify, STATIC_SONG_SLUGS } from '@/lib/slug';
 
 const viewsFormatter = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 /** 1234567 -> "1.2M", matching the "270M Views" style the static songs use. */
@@ -304,4 +305,50 @@ export function adaptFirestoreSong(slug, data, recommended = []) {
     isDraft: !isPublished(data),
     lineTimestamps: Array.isArray(data.lineTimestamps) ? data.lineTimestamps : null,
   };
+}
+
+// ---- Search fallback: look a song up directly --------------------------------
+
+const probed = new Map(); // slug -> { at, entry|null }
+
+/** Same search-result shape the public index produces, from a song document. */
+function entryFromDoc(slug, x) {
+  return {
+    imgSrc: x.coverSrc ?? '',
+    title: x.songTitle ?? '',
+    artist: x.artistName ?? '',
+    views: formatViews(x.views),
+    link: `/lyrics/${slug}`,
+    slug,
+    songTitle: x.songTitle ?? '',
+    artistName: x.artistName ?? '',
+    coverSrc: x.coverSrc ?? '',
+    artistSlug: x.artistSlug ?? '',
+    genre: x.genre ?? '',
+    rawViews: typeof x.views === 'number' ? x.views : 0,
+    releaseDate: x.releaseDate ?? '',
+    updatedAt: tsMillis(x.updatedAt),
+    audioSrc: x.audioSrc ?? '',
+  };
+}
+
+/**
+ * Search normally reads the one-document public index. If that index is out of date (a song
+ * was added after it was last rebuilt, or the rebuild failed) a brand-new song is invisible
+ * to search even though /lyrics/<slug> opens it - that page reads the song's own document.
+ * So when a query finds nothing, try what the song's slug would be (a song's id IS the slug
+ * of its title) and read that document directly. One cheap `get`, allowed for every
+ * published song; a hit is added to the in-memory list so it is found from then on.
+ */
+export async function probeSongBySlug(text) {
+  const slug = slugify(text);
+  if (slug.length < 3 || STATIC_SONG_SLUGS.has(slug)) return null;
+  if (usePublicSongsStore.getState().songs.some((s) => s.slug === slug)) return null;
+  const seen = probed.get(slug);
+  if (seen && (seen.entry || Date.now() - seen.at < 60_000)) return seen.entry;
+  const data = await fetchFirestoreSong(slug);
+  const entry = data ? entryFromDoc(slug, data) : null;
+  probed.set(slug, { at: Date.now(), entry });
+  if (entry) usePublicSongsStore.setState((st) => (st.songs.some((x) => x.slug === slug) ? st : { songs: [...st.songs, entry] }));
+  return entry;
 }
