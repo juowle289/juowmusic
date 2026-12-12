@@ -100,6 +100,7 @@ export async function fetchPublicIndex() {
 export const usePublicSongsStore = create((set, get) => ({
   songs: [],
   loaded: false,
+  fetchedAt: 0,
 
   async loadAll() {
     if (get().loaded) return;
@@ -130,7 +131,7 @@ export const usePublicSongsStore = create((set, get) => ({
           updatedAt: x.u ?? 0,
           audioSrc: x.au ?? '',
         }));
-        set({ songs, loaded: true });
+        set({ songs, loaded: true, fetchedAt: Date.now() });
       } catch {
         // No Firestore / offline / rules not published yet - search just
         // falls back to the static list, nothing crashes.
@@ -146,6 +147,14 @@ export const usePublicSongsStore = create((set, get) => ({
   async refresh() {
     set({ loaded: false });
     return get().loadAll();
+  },
+
+  /** Reload only if the copy is older than `maxAgeMs` - one cheap document read.
+   * Search calls this when a query finds nothing, so a song added after this tab
+   * loaded (or while the index was being rebuilt) shows up without a page reload. */
+  async refreshIfStale(maxAgeMs = 45_000) {
+    if (Date.now() - get().fetchedAt < maxAgeMs) return;
+    return get().refresh();
   },
 }));
 

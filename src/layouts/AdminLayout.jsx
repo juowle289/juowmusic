@@ -92,6 +92,12 @@ export default function AdminLayout() {
   const { isAdmin, loading: adminCheckLoading } = useIsAdmin();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const { pathname } = useLocation();
+  const [indexError, setIndexError] = useState('');
+  useEffect(() => {
+    const onError = (e) => setIndexError(String(e.detail || 'unknown error'));
+    window.addEventListener('juow:index-error', onError);
+    return () => window.removeEventListener('juow:index-error', onError);
+  }, []);
   // Section title for the fixed top bar: the longest nav entry that matches the URL.
   const section = [...NAV].sort((a, b) => b.to.length - a.to.length).find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to)))?.label ?? 'Admin';
 
@@ -197,6 +203,16 @@ export default function AdminLayout() {
       )}
 
       <main className="min-w-0 px-5 py-6 pt-20 sm:ml-56 sm:px-10 sm:pb-10 sm:pt-24">
+        {indexError && (
+          <div role="alert" className="mb-5 flex items-start justify-between gap-4 rounded-[3px] border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+            <p>
+              Saved - but the public <strong>search index could not be updated</strong> ({indexError}), so the new song will not show up in search. Use <em>Rebuild</em> on the Dashboard, and check that the <code>meta/publicIndex</code> rule is published.
+            </p>
+            <button type="button" onClick={() => setIndexError('')} className="shrink-0 text-xs underline underline-offset-4">
+              Dismiss
+            </button>
+          </div>
+        )}
         <Outlet />
       </main>
     </div>

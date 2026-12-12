@@ -43,6 +43,24 @@ export function parseYouTubeInput(input) {
   return { videoId: id, start: parseTimestamp(t) };
 }
 
+/** The playlist id of a youtube.com / youtu.be / music.youtube.com link, or null. Personal
+ * lists (Watch later, Liked) and auto-generated mixes (RD...) are not importable. */
+export function parseYouTubePlaylist(input) {
+  const raw = String(input ?? '').trim();
+  if (!raw) return null;
+  let url;
+  try {
+    url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return /^PL[\w-]{10,}$/.test(raw) ? raw : null;
+  }
+  const host = url.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+  if (!['youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host)) return null;
+  const list = url.searchParams.get('list');
+  if (!list || !/^[\w-]{10,64}$/.test(list) || /^(WL|LL|RD)/.test(list)) return null;
+  return list;
+}
+
 // ---------------------------------------------------------------------------
 // Title cleaning: "Artist - Song (Official Music Video) [4K]" -> { artist, title }
 // ---------------------------------------------------------------------------
@@ -97,6 +115,9 @@ export function simplifyForSearch(title) {
 // ---------------------------------------------------------------------------
 
 export const fetchYouTubeVideo = (videoId) => callApi('youtube', { action: 'video', id: videoId });
+
+/** { title, total, truncated, items: [video...] } for a public playlist (max 200 videos). */
+export const fetchYouTubePlaylist = (listId) => callApi('youtube', { action: 'playlist', id: listId }, { timeoutMs: 30000 });
 
 /** Candidates for a song (best first). `track`: { title, artists|artist, durationSec } */
 export async function searchYouTubeForTrack(track) {

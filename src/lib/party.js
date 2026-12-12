@@ -1,6 +1,7 @@
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/firebaseFirestore';
 import { ensureFirebaseUser } from '@/lib/ensureAuth';
+import { partySongFields } from '@/lib/partySong';
 
 const HOST_FLAG_PREFIX = 'juowmusic-party-host-';
 
@@ -38,15 +39,7 @@ export async function createParty({ song, isPlaying, position, hostName }) {
     queue: [],
     autoplay: 'random',
     hostName: hostName || 'Host',
-    song: song
-      ? {
-          slug: song.slug,
-          songTitle: song.songTitle,
-          artistName: song.artistName,
-          coverSrc: song.coverSrc,
-          audioSrc: song.audioSrc,
-        }
-      : null,
+    song: song ? partySongFields(song) : null,
     isPlaying: !!isPlaying,
     position: position || 0,
     createdAt: serverTimestamp(),

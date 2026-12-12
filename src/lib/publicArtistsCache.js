@@ -43,7 +43,7 @@ export const usePublicArtistsStore = create((set, get) => ({
           country: x.co ?? '',
           to: `/artist/${x.id}`,
         }));
-        set({ artists, loaded: true });
+        set({ artists, loaded: true, fetchedAt: Date.now() });
       } catch {
         set({ loaded: true });
       } finally {
@@ -54,6 +54,12 @@ export const usePublicArtistsStore = create((set, get) => ({
   },
 
   /** Forces a reload (used after an admin saves/deletes an artist). */
+  fetchedAt: 0,
+  async refreshIfStale(maxAgeMs = 45_000) {
+    if (Date.now() - (get().fetchedAt || 0) < maxAgeMs) return;
+    return get().refresh();
+  },
+
   async refresh() {
     set({ loaded: false });
     return get().loadAll();

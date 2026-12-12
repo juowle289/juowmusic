@@ -5,6 +5,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getCatalog, shuffled } from '@/lib/trackCatalog';
 import { REACTIONS } from '@/lib/partyEmojis';
 import { handleImageError } from '@/lib/imageFallback';
+import PartyYouTube from '@/components/party/PartyYouTube';
 import { cn } from '@/lib/utils';
 
 const fmt = (s) => {
@@ -55,6 +56,7 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
   const repeatOne = usePlayerStore((s) => s.repeatOne);
   const store = usePlayerStore;
   const isHost = role === 'host';
+  const isYouTube = song?.sourceType === 'youtube';
   const [reactOpen, setReactOpen] = useState(false);
   const [cooling, setCooling] = useState(false);
   const reactRef = useRef(null);
@@ -86,6 +88,14 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
     }
   };
 
+  // "Previous" restarts the song after 3 s (the store only resets its own clock; a YouTube
+  // video needs the explicit seek).
+  const goPrev = () => {
+    const s = store.getState();
+    if (s.currentSong?.sourceType === 'youtube' && s.currentTime > 3) s.requestSeek(0);
+    else s.prev();
+  };
+
   const startRandom = () => {
     const pick = shuffled(getCatalog())[0];
     if (pick) store.getState().playSong(pick, true);
@@ -93,7 +103,13 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col items-center text-center">
-      {/* Cover: width follows the window height on desktop so everything below it still fits. */}
+      {isYouTube ? (
+        // The video is shown as it is - unobscured and uncropped, never as a backdrop.
+        <div className="w-full max-w-md shrink-0 lg:w-[clamp(22.5rem,calc((100svh-29rem)*1.7778),40rem)] lg:max-w-none">
+          <PartyYouTube song={song} isHost={isHost} />
+        </div>
+      ) : (
+      /* Cover: width follows the window height on desktop so everything below it still fits. */
       <div className="relative aspect-square w-[min(18rem,62vw)] shrink-0 lg:w-[clamp(9rem,calc(100svh-25rem),26rem)]">
         <AnimatePresence mode="wait" initial={false}>
           {song ? (
@@ -115,6 +131,8 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
           )}
         </AnimatePresence>
       </div>
+
+      )}
 
       {/* Title */}
       <div className="mt-5 w-full lg:mt-6">
@@ -192,7 +210,7 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
 
         {isHost ? (
           <div className="flex items-center gap-2 sm:gap-3" role="group" aria-label="Playback controls">
-            <button type="button" onClick={() => store.getState().prev()} className={ghostBtn} aria-label="Previous">
+            <button type="button" onClick={goPrev} className={ghostBtn} aria-label="Previous">
               <SkipBack className="size-5 fill-current" />
             </button>
             <button

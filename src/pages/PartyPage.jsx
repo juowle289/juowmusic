@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Check, ChevronLeft, Copy, ListMusic, Loader2, LogOut, MessageCircle, QrCode, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -106,6 +106,26 @@ export default function PartyPage() {
     if (party?.isPlaying) store.setPlaying(true);
     setListening(true);
   };
+
+  // Leaving the room: a YouTube song has no audio for the normal player to continue with,
+  // so it (and any such queue entries) must not stay behind in the global player.
+  useEffect(
+    () => () => {
+      usePlayerStore.setState((st) => {
+        const playlist = st.playlist.filter((t) => t.sourceType !== 'youtube');
+        const stillPlaying = st.currentSong && st.currentSong.sourceType !== 'youtube';
+        return {
+          playlist,
+          currentSong: stillPlaying ? st.currentSong : null,
+          isPlaying: stillPlaying ? st.isPlaying : false,
+          playlistIndex: stillPlaying ? playlist.findIndex((t) => t.slug === st.currentSong.slug) : -1,
+          currentTime: stillPlaying ? st.currentTime : 0,
+          duration: stillPlaying ? st.duration : 0,
+        };
+      });
+    },
+    [],
+  );
 
   const switchTab = (next) => {
     if (tab === 'chat') setSeenCount(messages.length);

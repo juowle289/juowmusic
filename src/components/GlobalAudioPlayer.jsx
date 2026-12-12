@@ -1,4 +1,5 @@
 import { useTheme } from "@/components/ThemeProvider";
+import { ytBridge } from "@/lib/ytBridge";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -323,6 +324,10 @@ export default function GlobalAudioPlayer() {
     reorderQueue,
   } = usePlayerStore();
 
+  // A YouTube song is played by YouTube's own iframe (components/party/PartyYouTube),
+  // not by the <audio> engine: this component only keeps the engine quiet for it.
+  const isYouTube = currentSong?.sourceType === "youtube";
+
   const [isFullscreen, setFullscreen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
 
@@ -517,10 +522,20 @@ export default function GlobalAudioPlayer() {
   useEffect(() => {
     usePlayerStore.setState({
       syncApi: {
-        getCurrentTime: () => engineRef.current.getCurrentTime(),
-        setPlaybackRate: (r) => engineRef.current.setPlaybackRate(r),
-        getOutputLatency: () => engineRef.current.getOutputLatency(),
-        unlock: () => engineRef.current.unlock(),
+        getCurrentTime: () =>
+          usePlayerStore.getState().currentSong?.sourceType === "youtube"
+            ? ytBridge.getCurrentTime()
+            : engineRef.current.getCurrentTime(),
+        setPlaybackRate: (r) => {
+          // YouTube only has coarse speeds: guests catch up by seeking instead.
+          if (usePlayerStore.getState().currentSong?.sourceType !== "youtube") engineRef.current.setPlaybackRate(r);
+        },
+        getOutputLatency: () =>
+          usePlayerStore.getState().currentSong?.sourceType === "youtube" ? 0 : engineRef.current.getOutputLatency(),
+        unlock: () => {
+          engineRef.current.unlock();
+          ytBridge.unlock();
+        },
       },
     });
     return () => usePlayerStore.setState({ syncApi: null });
@@ -532,12 +547,17 @@ export default function GlobalAudioPlayer() {
   // recognizes that itself and no-ops rather than restarting playback.
   useEffect(() => {
     if (!currentSong) return;
+    if (isYouTube) {
+      engine.pause(); // whatever MP3 was playing gives way to the video
+      return;
+    }
     engine.loadTrack(currentSong, { autoplay: isPlaying });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentSong?.slug]);
 
   useEffect(() => {
     if (!currentSong) return;
+    if (isYouTube) return; // the YouTube player follows isPlaying itself
     if (isPlaying) engine.play();
     else engine.pause();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -552,7 +572,8 @@ export default function GlobalAudioPlayer() {
   // LyricPage, which has no ref to the actual <audio> elements).
   useEffect(() => {
     if (!seekRequest) return;
-    engine.seek(seekRequest.time);
+    if (isYouTube) ytBridge.seek(seekRequest.time, currentSong.videoId);
+    else engine.seek(seekRequest.time);
     seek(seekRequest.time);
     consumeSeekRequest();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -575,7 +596,9 @@ export default function GlobalAudioPlayer() {
       Math.max(liveTime + deltaSeconds, 0),
       liveDuration,
     );
-    engine.seek(nextTime);
+    const live = usePlayerStore.getState().currentSong;
+    if (live?.sourceType === "youtube") ytBridge.seek(nextTime, live.videoId);
+    else engine.seek(nextTime);
     seek(nextTime);
   };
 
@@ -737,7 +760,7 @@ export default function GlobalAudioPlayer() {
         preload="metadata"
         crossOrigin="anonymous"
       />
-      {currentSong && (
+      {currentSong && !isYouTube && (
         <>
           <AnimatePresence mode="popLayout">
             {isMini ? (

@@ -64,13 +64,42 @@ export function expectedPosition(state, serverNow) {
 
 export const SYNC_PARAMS = {
   /** below this |drift| (s) do nothing - correcting tiny errors is audible noise */
-  deadband: 0.03,
-  /** above this |drift| (s) a smooth catch-up would take too long: seek */
-  hardSeek: 0.5,
+  deadband: 0.04,
+  /** above this |drift| (s) a smooth catch-up would take too long: seek.
+   * (It used to be 0.5 s. On iPhone Safari a seek into a VBR MP3 lands 0.3-0.7 s
+   * off and playback needs a moment to buffer, so the error after a seek was
+   * itself > 0.5 s - the guest seeked again, and again: 256 seeks in one session,
+   * heard as pops and stutter, and the playbackRate was never even touched.) */
+  hardSeek: 1.5,
   /** proportional gain: rate change per second of drift (1/s) */
-  gain: 0.25,
-  /** never speed up / slow down by more than this fraction (~5% is not noticeable) */
-  maxRateDelta: 0.05,
+  gain: 0.5,
+  /** Biggest speed-up / slow-down. Pitch is preserved by the browser, so +-10 %
+   * for a few seconds is far less noticeable than a seek is. */
+  maxRateDelta: 0.1,
+  /** after a seek, don't judge drift for this long (ms): the element is still landing */
+  settleMs: 2500,
+  /** at least this long (ms) between two seeks... */
+  seekCooldownMs: 5000,
+  /** ...and at most `seekBudget.count` seeks in `seekBudget.windowMs`; past that, only rate steering */
+  seekBudget: { count: 3, windowMs: 30000 },
+  /** a seek needs this many consecutive over-threshold samples (a one-off blip is not drift) */
+  confirmSamples: 3,
+  /** smoothing of the measured drift (0..1, higher = reacts faster) */
+  smoothing: 0.35,
+};
+
+/** For YouTube videos: no rate steering (the player only offers 0.25/0.5/1/1.25/1.5/2x),
+ * seeks re-buffer, and watchers do not need audio-grade alignment - so a wider dead band,
+ * a seek only past ~1.2 s, and a slower cadence. */
+export const YT_SYNC_PARAMS = {
+  ...SYNC_PARAMS,
+  deadband: 0.35,
+  hardSeek: 1.2,
+  maxRateDelta: 0,
+  confirmSamples: 4,
+  seekCooldownMs: 7000,
+  settleMs: 3500,
+  seekBudget: { count: 4, windowMs: 40000 },
 };
 
 /**
@@ -83,4 +112,46 @@ export function steer(drift, params = SYNC_PARAMS) {
   if (abs <= params.deadband) return { action: 'none', rate: 1 };
   const delta = Math.max(-params.maxRateDelta, Math.min(params.maxRateDelta, -drift * params.gain));
   return { action: 'rate', rate: 1 + delta };
+}
+
+/** Exponential smoothing of the drift measurement. */
+export const smoothDrift = (previous, drift, alpha = SYNC_PARAMS.smoothing) =>
+  previous == null || !Number.isFinite(previous) ? drift : previous + alpha * (drift - previous);
+
+/**
+ * One tick of the guest's control loop, as a pure function.
+ *
+ *   state  = { overCount, seekTimes: [ms...], lastSeekAt, first }   (carry it between ticks)
+ *   Returns { action, rate, state }
+ *
+ * Differences from calling `steer` directly: a seek must be CONFIRMED by several
+ * consecutive samples, respects a cooldown and a per-window budget, and when
+ * seeking isn't allowed the guest keeps catching up at the maximum rate instead.
+ * `first` (just joined / song just changed) allows an immediate seek, because
+ * then the guest really is somewhere else entirely.
+ */
+export function planCorrection(drift, now, state, params = SYNC_PARAMS) {
+  const decision = steer(drift, params);
+  const next = { ...state };
+  if (decision.action !== 'seek') {
+    next.overCount = 0;
+    if (Math.abs(drift) <= params.hardSeek) next.first = false;
+    return { ...decision, state: next };
+  }
+  next.overCount = (state.overCount ?? 0) + 1;
+  const recent = (state.seekTimes ?? []).filter((t) => now - t < params.seekBudget.windowMs);
+  next.seekTimes = recent;
+  const cooled = now - (state.lastSeekAt ?? -Infinity) >= params.seekCooldownMs;
+  const withinBudget = recent.length < params.seekBudget.count;
+  const confirmed = next.overCount >= params.confirmSamples;
+  if (state.first || (confirmed && cooled && withinBudget)) {
+    next.seekTimes = [...recent, now];
+    next.lastSeekAt = now;
+    next.overCount = 0;
+    next.first = false;
+    return { action: 'seek', rate: 1, state: next };
+  }
+  // Not allowed (yet): lean on the rate with the biggest nudge instead of seeking.
+  const rate = 1 + (drift > 0 ? -params.maxRateDelta : params.maxRateDelta);
+  return { action: 'rate', rate, state: next };
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Heart, Play, Plus, Search, Shuffle, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Heart, Link2, Loader2, Play, Plus, Search, Shuffle, X } from 'lucide-react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { usePartyHostStore } from '@/lib/partyHostStore';
 import { useLikesStore } from '@/stores/useLikesStore';
@@ -7,6 +7,9 @@ import useResolvedTracks from '@/hooks/useResolvedTracks';
 import { usePublicSongsStore } from '@/lib/publicSongsCache';
 import { searchCatalog } from '@/lib/trackCatalog';
 import { handleImageError } from '@/lib/imageFallback';
+import { cleanTrackTitle, fetchYouTubeVideo, parseYouTubeInput } from '@/lib/integrations/youtube';
+import { useImportsStore } from '@/lib/integrations/importsStore';
+import { youtubeTrackFrom } from '@/lib/partySong';
 import { cn } from '@/lib/utils';
 
 function Cover({ src, size = 'size-10' }) {
@@ -49,6 +52,89 @@ function AutoplaySwitch({ isHost, mode, collectionCount }) {
         ))}
       </div>
       {mode === 'collection' && <p className="mt-2 text-[0.7rem] text-white/45">Queued songs and anything you play yourself go first; the collection resumes after them.</p>}
+    </div>
+  );
+}
+
+
+/**
+ * Host only: line up a YouTube video - by pasting a link, or from "My imports". Everyone in
+ * the room then watches the same video in the stage (YouTube's own player, in sync).
+ */
+function YouTubeAdd() {
+  const imports = useImportsStore((s) => s.items).filter((i) => i.videoId && i.matchStatus !== 'blocked');
+  const queue = usePartyHostStore((s) => s.queue);
+  const [open, setOpen] = useState(false);
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const host = usePartyHostStore.getState;
+  const inQueue = (slug) => queue.some((t) => t.slug === slug);
+
+  const addLink = async (e) => {
+    e.preventDefault();
+    setError('');
+    const parsed = parseYouTubeInput(link);
+    if (!parsed) return setError('That does not look like a YouTube video link.');
+    setBusy(true);
+    try {
+      const v = await fetchYouTubeVideo(parsed.videoId);
+      if (!v.playable) return setError(v.regionBlocked ? 'This video is blocked in your region.' : 'The owner does not allow this video to be played on other sites.');
+      const c = cleanTrackTitle(v.title, v.channelTitle);
+      const ok = host().add(youtubeTrackFrom({ videoId: v.videoId, title: c.title || v.title, artist: c.artist || v.channelTitle, coverUrl: v.thumbnail, durationSec: v.durationSec, start: parsed.start }));
+      if (!ok) return setError('Already in the queue (or the queue is full).');
+      setLink('');
+    } catch (err) {
+      setError(err.message || 'Could not look that video up.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mb-4 rounded-[4px] border border-white/15">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center justify-between px-3 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-white/70 hover:text-white">
+        <span className="inline-flex items-center gap-2">
+          <Link2 className="size-3.5" /> Add a YouTube video
+        </span>
+        <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="space-y-3 border-t border-white/10 p-3">
+          <form onSubmit={addLink} className="flex gap-2">
+            <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste a YouTube link" aria-label="YouTube link" className="h-9 min-w-0 flex-1 rounded-[4px] border border-white/20 bg-black/40 px-3 text-sm text-white placeholder:text-white/35 focus:border-juow-accent focus:outline-none" />
+            <button type="submit" disabled={busy || !link.trim()} className="inline-flex h-9 items-center gap-1.5 rounded-[4px] bg-juow-accent px-3 text-xs font-semibold uppercase tracking-wider text-black disabled:opacity-40">
+              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} Add
+            </button>
+          </form>
+          {error && <p className="text-xs text-red-400">{error}</p>}
+
+          {imports.length > 0 && (
+            <div>
+              <p className="mb-1 text-[0.65rem] font-semibold uppercase tracking-[0.2em] text-white/40">From My imports</p>
+              <ul className="max-h-44 divide-y divide-white/10 overflow-y-auto rounded-[4px] border border-white/10">
+                {imports.map((i) => {
+                  const t = youtubeTrackFrom({ videoId: i.videoId, title: i.title, artist: i.artist, coverUrl: i.coverUrl, durationSec: i.durationSec, start: i.start });
+                  return (
+                    <li key={i.id} className="flex items-center gap-2 px-2 py-1.5">
+                      <Cover src={i.coverUrl} size="size-8" />
+                      <p className="min-w-0 flex-1 truncate text-xs">
+                        {i.title} <span className="text-white/45">· {i.artist}</span>
+                      </p>
+                      <button type="button" onClick={() => host().playNext(t)} className="px-1.5 text-[0.68rem] font-semibold uppercase text-white/65 hover:text-juow-accent">
+                        Next
+                      </button>
+                      <button type="button" onClick={() => host().add(t)} disabled={inQueue(t.slug)} className="rounded-[2px] bg-juow-accent px-2 py-1 text-[0.68rem] font-semibold uppercase text-black disabled:bg-white/15 disabled:text-white/40">
+                        {inQueue(t.slug) ? 'Added' : 'Add'}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -121,6 +207,8 @@ export default function QueuePanel({ role, queue: roomQueue, autoplay: roomAutop
           )}
         </div>
       )}
+
+      {isHost && <YouTubeAdd />}
 
       {queue.length === 0 ? (
         <p className="border border-dashed border-white/20 px-4 py-5 text-sm text-white/50">
