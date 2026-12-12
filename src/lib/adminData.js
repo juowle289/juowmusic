@@ -49,8 +49,12 @@ function labelFor(data) {
  * when they hop over to the public site. */
 function refreshPublicCaches() {
   rebuildPublicIndex()
-    .catch(() => {
-      // Best-effort: the save itself already succeeded.
+    .catch((error) => {
+      // The save itself succeeded, but visitors read the *index*: if it could not be
+      // rebuilt the new song is invisible to search. Don't swallow that silently -
+      // tell the admin UI (AdminLayout shows a banner).
+      console.warn('[admin] public index rebuild failed:', error);
+      window.dispatchEvent(new CustomEvent('juow:index-error', { detail: error?.message || String(error) }));
     })
     .then(() => {
       usePublicSongsStore.getState().refresh();

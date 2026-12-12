@@ -72,9 +72,20 @@ secret and every upstream quirk is handled in one place.
 6. **Thesis report** - document the policy findings above (they are a good "limitations / legal & ToS" section), the quota maths,
    and the architecture diagram.
 
-## Not done here (next step)
+## YouTube inside a Listening Party
 
-* Using a YouTube item **inside a listening party** (the host's queue and the guests' sync engine are built around the `<audio>`
-  element). It needs the same clock-based sync (`src/lib/syncMath.js`) driven by `player.getCurrentTime()/seekTo()` instead, plus the
-  Error 100/101/150 → skip-to-next rule. The data shape for it already exists (`adapter.js`, `sourceType: 'youtube'`).
+* The host can queue a YouTube video (paste a link, or pick from My imports) in the room's **Up next** tab. A queued item
+  is plain JSON on the room document (`sourceType: 'youtube'`, `videoId`, `start`, `durationSec`) - no Firestore rule change.
+* The stage then shows YouTube's own player, **unobscured and 16:9** (never blurred, cropped or used as a backdrop: the API terms
+  forbid it); the room's blurred background is the video's *thumbnail*, and the karaoke strip (LRCLIB) sits beside it, not on top.
+* It reuses the same state machine as MP3 songs: `usePlayerStore` is still the single source of truth, `PartyYouTube` drives the
+  iframe from it, and `ytBridge` gives `syncApi` a position/seek for the video. The host broadcasts position + shared-clock timestamp
+  as usual; guests correct by **seeking only** (`YT_SYNC_PARAMS`: YouTube offers coarse speeds only), with a wider tolerance.
+* One iframe is reused for every following video (`loadVideoById`), because iPhone may refuse autoplay for a fresh iframe.
+* Embedding blocked / removed (errors 100, 101, 150): the host skips to the next song; a guest sees a note and resumes at the next one.
+
+## Not done
+
 * A shared Firestore cache of matches (`videoId` per song) so each song is searched once for everybody (needs the service-account key).
+* Spotify "embed page" scraping was deliberately **not** built: it reads an undocumented page outside the official API, which the
+  Spotify terms do not allow, and it contradicts the decision to keep Spotify optional and out of the default product.

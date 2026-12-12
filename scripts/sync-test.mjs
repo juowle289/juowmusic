@@ -1,6 +1,6 @@
 /** Unit tests for src/lib/syncMath.js - run with `npm run test:sync` (no framework needed). */
 import assert from 'node:assert/strict';
-import { combineProbes, expectedPosition, probeSample, steer, SYNC_PARAMS } from '../src/lib/syncMath.js';
+import { combineProbes, expectedPosition, planCorrection, probeSample, smoothDrift, steer, SYNC_PARAMS } from '../src/lib/syncMath.js';
 
 let passed = 0;
 const test = (name, fn) => {
@@ -60,8 +60,10 @@ test('steer: dead band, proportional rate, clamp, hard seek', () => {
   const behind = steer(-0.1); // guest behind -> speed up
   assert.ok(behind.rate > 1 && behind.rate <= 1 + SYNC_PARAMS.maxRateDelta);
   assert.equal(steer(0.3).rate, 1 - SYNC_PARAMS.maxRateDelta, 'saturates at the cap');
-  assert.equal(steer(-0.6).action, 'seek');
-  assert.equal(steer(0.6).action, 'seek');
+  assert.equal(steer(-0.6).action, 'rate', 'a 0.6 s error is caught up with speed, not a seek');
+  assert.equal(steer(-0.6).rate, 1 + SYNC_PARAMS.maxRateDelta);
+  assert.equal(steer(-2).action, 'seek');
+  assert.equal(steer(2).action, 'seek');
 });
 
 test('steer: a 5% rate nudge closes a 200 ms error in about 4 s (inaudible correction)', () => {
@@ -72,6 +74,82 @@ test('steer: a 5% rate nudge closes a 200 ms error in about 4 s (inaudible corre
     t += 0.25;
   }
   assert.ok(t < 8, `converged in ${t}s`);
+});
+
+test('smoothDrift: first sample passes through, later ones are damped', () => {
+  assert.equal(smoothDrift(null, 0.4), 0.4);
+  const v = smoothDrift(0, 1);
+  assert.ok(v > 0 && v < 1);
+});
+
+test('planCorrection: a joining guest may seek at once, a steady guest needs confirmation', () => {
+  const joining = planCorrection(5, 1000, { first: true, overCount: 0, seekTimes: [] });
+  assert.equal(joining.action, 'seek');
+  let st = { first: false, overCount: 0, seekTimes: [], lastSeekAt: -Infinity };
+  let r = planCorrection(2, 1000, st);
+  assert.equal(r.action, 'rate', 'first over-threshold sample: only speed correction');
+  r = planCorrection(2, 1250, r.state);
+  assert.equal(r.action, 'rate');
+  r = planCorrection(2, 1500, r.state);
+  assert.equal(r.action, 'seek', 'third consecutive sample confirms it');
+});
+
+test('planCorrection: seeks are rate limited (cooldown + budget)', () => {
+  let st = { first: false, overCount: 0, seekTimes: [], lastSeekAt: -Infinity };
+  let seeks = 0;
+  // 60 s of a guest that is permanently 3 s off, sampled every 250 ms
+  for (let t = 0; t < 60000; t += 250) {
+    const r = planCorrection(3, t, st);
+    st = r.state;
+    if (r.action === 'seek') seeks += 1;
+  }
+  assert.ok(seeks <= 2 * SYNC_PARAMS.seekBudget.count, `${seeks} seeks in 60 s`);
+});
+
+test('iPhone model: every seek lands 0.7 s off - must converge by speed steering, not a seek storm', () => {
+  // The recorded failure: drift stuck at ~0.7 s, 256 seeks, playbackRate never leaving 1.000.
+  let drift = 0.7;
+  let st = { first: false, overCount: 0, seekTimes: [], lastSeekAt: -Infinity };
+  let seeks = 0;
+  let t = 0;
+  let ema = null;
+  for (; t < 40000 && Math.abs(drift) > SYNC_PARAMS.deadband * 1.5; t += 250) {
+    ema = smoothDrift(ema, drift);
+    const r = planCorrection(ema, t, st);
+    st = r.state;
+    if (r.action === 'seek') {
+      seeks += 1;
+      drift = 0.7; // the seek lands 0.7 s off again
+      ema = null;
+    } else {
+      drift += (r.rate - 1) * 0.25;
+    }
+  }
+  assert.equal(seeks, 0, 'no seek needed for a 0.7 s error');
+  assert.ok(t < 15000, `converged in ${t / 1000}s`);
+});
+
+test('iPhone model: even a 2 s landing error settles with a handful of seeks, not hundreds', () => {
+  let drift = 2;
+  let st = { first: false, overCount: 0, seekTimes: [], lastSeekAt: -Infinity };
+  let seeks = 0;
+  let ema = null;
+  let t = 0;
+  for (; t < 120000; t += 250) {
+    ema = smoothDrift(ema, drift);
+    const r = planCorrection(ema, t, st);
+    st = r.state;
+    if (r.action === 'seek') {
+      seeks += 1;
+      drift = 2;
+      ema = null;
+    } else {
+      drift += (r.rate - 1) * 0.25;
+    }
+    if (Math.abs(drift) <= SYNC_PARAMS.deadband * 1.5) break;
+  }
+  assert.ok(seeks <= 4, `${seeks} seeks`);
+  assert.ok(Math.abs(drift) <= SYNC_PARAMS.deadband * 1.5, `ended at ${drift}`);
 });
 
 console.log(`\n${passed} tests passed`);

@@ -7,6 +7,9 @@ import { isoDurationToSeconds, rankCandidates } from './_lib/ytScore.js';
  *
  *   GET /api/youtube?action=video&id=VIDEO_ID
  *       -> metadata + whether it can actually be embedded     (videos.list, 1 quota unit)
+ *   GET /api/youtube?action=playlist&id=PLAYLIST_ID
+ *       -> up to 200 videos of a PUBLIC playlist, each with the same fields as `video`
+ *          (playlistItems.list 1 unit per 50 videos + videos.list 1 unit per 50)
  *   GET /api/youtube?action=search&q=...&duration=SECONDS&title=..&artist=..
  *       -> up to 5 embeddable candidates, best match first    (search.list, 100 units
  *          + videos.list, 1 unit)
@@ -18,6 +21,8 @@ import { isoDurationToSeconds, rankCandidates } from './_lib/ytScore.js';
 const API = 'https://www.googleapis.com/youtube/v3';
 const videoCache = createCache(24 * 3600e3, 1000);
 const searchCache = createCache(24 * 3600e3, 500);
+const playlistCache = createCache(3600e3, 60);
+const MAX_PLAYLIST_ITEMS = 200;
 const perUser = createLimiter(15, 3600e3);
 const dailyBudget = createLimiter(Number(process.env.YT_SEARCH_DAILY_LIMIT || 90), 24 * 3600e3);
 
@@ -39,6 +44,12 @@ async function yt(path, params) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const reason = body?.error?.errors?.[0]?.reason || body?.error?.status || 'error';
+    if (path === 'playlistItems' || path === 'playlists') {
+      // Private / deleted / "mix" playlists: not an error in our setup, just not importable.
+      if (res.status === 404 || /notFound|notAccessible|forbidden|playlistNotFound/i.test(reason)) {
+        throw new UpstreamError(404, 'not_found', 'That playlist is private, deleted, or an automatic mix. Only public playlists can be imported.');
+      }
+    }
     if (res.status === 403 && /quota/i.test(reason)) throw new UpstreamError(429, 'quota_exceeded', 'YouTube daily quota used up. Try again tomorrow.');
     if (res.status === 400 || res.status === 403) throw new UpstreamError(502, 'youtube_key_rejected', `YouTube rejected the request (${reason}). Check the API key and its restrictions.`);
     throw new UpstreamError(502, 'youtube_error', `YouTube error ${res.status}`);
@@ -77,8 +88,9 @@ function withPlayable(v, country) {
 
 async function getVideos(ids) {
   const missing = ids.filter((id) => !videoCache.get(id));
-  if (missing.length) {
-    const body = await yt('videos', { part: 'snippet,contentDetails,status', id: missing.join(','), maxResults: 50 });
+  // videos.list takes at most 50 ids per call.
+  for (let i = 0; i < missing.length; i += 50) {
+    const body = await yt('videos', { part: 'snippet,contentDetails,status', id: missing.slice(i, i + 50).join(','), maxResults: 50 });
     (body.items || []).forEach((it) => videoCache.set(it.id, normalizeVideo(it)));
   }
   return ids.map((id) => videoCache.get(id)).filter(Boolean);
@@ -110,6 +122,40 @@ export default async function handler(request, response) {
       const [video] = await getVideos([id]);
       if (!video) return send(response, 404, { error: 'not_found', message: 'That video does not exist, or it is private.' });
       return send(response, 200, withPlayable(video, country));
+    }
+
+    if (action === 'playlist') {
+      const id = String(one(q.id) || '');
+      if (!/^[\w-]{10,64}$/.test(id) || /^(WL|LL)$/.test(id)) return send(response, 400, { error: 'bad_id', message: 'Not a playlist id.' });
+      let entry = playlistCache.get(id);
+      if (!entry) {
+        const meta = await yt('playlists', { part: 'snippet', id, maxResults: 1 });
+        const title = meta.items?.[0]?.snippet?.title ?? '';
+        if (!meta.items?.length) return send(response, 404, { error: 'not_found', message: 'That playlist does not exist or is private.' });
+        const ids = [];
+        let pageToken;
+        let total = 0;
+        do {
+          const page = await yt('playlistItems', { part: 'snippet,contentDetails', playlistId: id, maxResults: 50, ...(pageToken ? { pageToken } : {}) });
+          total = page.pageInfo?.totalResults ?? total;
+          for (const it of page.items || []) {
+            const vid = it.contentDetails?.videoId;
+            const t = String(it.snippet?.title || '');
+            if (!vid || /^(private|deleted) video$/i.test(t)) continue; // removed / hidden entries
+            if (!ids.includes(vid)) ids.push(vid);
+          }
+          pageToken = page.nextPageToken;
+        } while (pageToken && ids.length < MAX_PLAYLIST_ITEMS);
+        const videos = await getVideos(ids.slice(0, MAX_PLAYLIST_ITEMS));
+        entry = { title, total, videos };
+        playlistCache.set(id, entry);
+      }
+      return send(response, 200, {
+        title: entry.title,
+        total: entry.total,
+        truncated: entry.total > entry.videos.length,
+        items: entry.videos.map((v) => withPlayable(v, country)),
+      });
     }
 
     if (action === 'search') {

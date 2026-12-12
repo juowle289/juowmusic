@@ -14,14 +14,15 @@ import { db } from '@/firebaseFirestore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getServerNow, startClockSync, useClockStore } from '@/lib/clockSync';
 import { usePartyMetrics } from '@/lib/partyMetrics';
-import { expectedPosition, steer } from '@/lib/syncMath';
+import { expectedPosition, planCorrection, smoothDrift, SYNC_PARAMS, YT_SYNC_PARAMS } from '@/lib/syncMath';
+import { partySongFields } from '@/lib/partySong';
 import { ensureFirebaseUser } from '@/lib/ensureAuth';
 import { usePartyHostStore } from '@/lib/partyHostStore';
 
 const HEARTBEAT_MS = 4000;
 // After a hard seek, wait this long before judging drift again (the element
-// needs a moment to land on the new position).
-const SEEK_SETTLE_MS = 1500;
+// needs a moment to land on the new position - longer on iPhone, which re-buffers).
+const SEEK_SETTLE_MS = SYNC_PARAMS.settleMs;
 // How often a guest compares its playback with the host's extrapolated position.
 const CONTROL_MS = 250;
 // A host-initiated jump (scrub) bigger than this is broadcast immediately.
@@ -87,6 +88,9 @@ export function usePartySync(partyId, role, displayName) {
   partyRef.current = party;
   const lastSeekAtRef = useRef(0);
   const appliedRateRef = useRef(1);
+  // State of the correction planner (see syncMath.planCorrection) and the smoothed drift.
+  const planRef = useRef({ overCount: 0, seekTimes: [], lastSeekAt: -Infinity, first: true });
+  const driftEmaRef = useRef(null);
 
   const hostExpected = (p) => {
     const sync = usePlayerStore.getState().syncApi;
@@ -110,6 +114,9 @@ export function usePartySync(partyId, role, displayName) {
       store.requestSeek(Math.max(0, hostExpected(party)), party.song);
       store.setPlaying(party.isPlaying);
       lastSeekAtRef.current = performance.now();
+      // New song: this guest is somewhere else entirely, so the first correction may seek at once.
+      planRef.current = { overCount: 0, seekTimes: [], lastSeekAt: -Infinity, first: true };
+      driftEmaRef.current = null;
       return;
     }
     if (party.isPlaying !== store.isPlaying) store.setPlaying(party.isPlaying);
@@ -138,13 +145,24 @@ export function usePartySync(partyId, role, displayName) {
       }
 
       const expected = hostExpected(p);
-      const drift = sync.getCurrentTime() - expected; // seconds, + = guest ahead
-      const decision = steer(drift);
+      const drift = sync.getCurrentTime() - expected; // seconds, + = guest ahead (raw, for the log)
+      // Decide on a smoothed value so one noisy reading (iOS updates currentTime in
+      // coarse steps) can neither trigger a seek nor a rate flip. A fresh join uses
+      // the raw value: it is a real jump, not noise.
+      const planState = planRef.current;
+      driftEmaRef.current = planState.first ? drift : smoothDrift(driftEmaRef.current, drift);
+      // A YouTube video can only change speed in coarse steps and seeks cost a re-buffer,
+      // so it is corrected by (rarer) seeks alone, with a looser tolerance.
+      const params = store.currentSong?.sourceType === 'youtube' ? YT_SYNC_PARAMS : SYNC_PARAMS;
+      const plan = planCorrection(driftEmaRef.current, performance.now(), planState, params);
+      planRef.current = plan.state;
+      const decision = plan;
 
       let rateChanged = false;
       if (decision.action === 'seek') {
         store.requestSeek(Math.max(0, expected));
         lastSeekAtRef.current = performance.now();
+        driftEmaRef.current = null; // the old measurement no longer describes the new position
         sync.setPlaybackRate(1);
         appliedRateRef.current = 1;
       } else if (Math.abs(decision.rate - appliedRateRef.current) > 0.002) {
@@ -158,6 +176,8 @@ export function usePartySync(partyId, role, displayName) {
       clearInterval(id);
       usePlayerStore.getState().syncApi?.setPlaybackRate(1);
       appliedRateRef.current = 1;
+      planRef.current = { overCount: 0, seekTimes: [], lastSeekAt: -Infinity, first: true };
+      driftEmaRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
@@ -176,13 +196,7 @@ export function usePartySync(partyId, role, displayName) {
       setDoc(
         partyRef,
         {
-          song: {
-            slug: s.currentSong.slug,
-            songTitle: s.currentSong.songTitle,
-            artistName: s.currentSong.artistName,
-            coverSrc: s.currentSong.coverSrc,
-            audioSrc: s.currentSong.audioSrc,
-          },
+          song: partySongFields(s.currentSong),
           isPlaying: s.isPlaying,
           // Position read from the audio element itself, stamped with the shared
           // reference clock at the moment it was read (not when it is received).

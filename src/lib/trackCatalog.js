@@ -1,3 +1,4 @@
+import { partySongFields } from '@/lib/partySong';
 import { playableTracks } from '@/data/playableTracks';
 import { getAdminPlayableTracks } from '@/lib/publicSongsCache';
 
@@ -33,10 +34,4 @@ export function shuffled(list) {
 }
 
 /** The small, serialisable shape stored in a party's `queue`. */
-export const toQueueItem = (t) => ({
-  slug: t.slug,
-  songTitle: t.songTitle,
-  artistName: t.artistName,
-  coverSrc: t.coverSrc,
-  audioSrc: t.audioSrc,
-});
+export const toQueueItem = (t) => partySongFields(t);

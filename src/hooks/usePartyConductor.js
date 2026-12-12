@@ -49,7 +49,7 @@ export default function usePartyConductor(active) {
     const seen = new Set([current.slug]);
     const upcoming = [];
     const take = (t) => {
-      if (t?.audioSrc && !seen.has(t.slug)) {
+      if ((t?.audioSrc || t?.sourceType === 'youtube') && !seen.has(t.slug)) {
         seen.add(t.slug);
         upcoming.push(t);
       }

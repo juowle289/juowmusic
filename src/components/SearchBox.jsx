@@ -41,6 +41,18 @@ export default function SearchBox({ fixedLook = true }) {
   const hasResults = matchedSongs.length > 0 || matchedArtists.length > 0;
   const showResults = query.trim().length > 0 && hasResults;
 
+  // Nothing found? The cached index may predate a song that was just added (another tab,
+  // or a rebuild that finished after this page loaded). Re-read the one index document -
+  // throttled - and let the results re-render if it brought something new.
+  useEffect(() => {
+    if (query.trim().length < 2 || hasResults) return undefined;
+    const timer = setTimeout(() => {
+      usePublicSongsStore.getState().refreshIfStale();
+      usePublicArtistsStore.getState().refreshIfStale?.();
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [query, hasResults]);
+
   // Flat, render-order list so arrow-key navigation can move through
   // artists then songs the same way the eye sees them on screen.
   const results = [

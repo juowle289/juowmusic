@@ -30,7 +30,8 @@ export const artists = [
 ];
 
 function stripDiacritics(str) {
-  return str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // `đ` is a letter of its own (NFD leaves it alone), so "dung" must be mapped to match "Đừng".
+  return str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 }
 
 export function searchAll(query) {
@@ -44,7 +45,8 @@ export function searchAll(query) {
   const allSongs = [...songs, ...usePublicSongsStore.getState().songs];
   const allArtists = [...artists, ...usePublicArtistsStore.getState().artists];
   return {
-    matchedSongs: allSongs.filter((s) => s.title && stripDiacritics(s.title).includes(q)),
+    // Title first; the artist's name finds their songs too ("the weeknd" -> his tracks).
+    matchedSongs: allSongs.filter((s) => s.title && (stripDiacritics(s.title).includes(q) || (s.artist && stripDiacritics(s.artist).includes(q)))),
     matchedArtists: allArtists.filter((a) => a.nameArtist && stripDiacritics(a.nameArtist).includes(q)),
   };
 }

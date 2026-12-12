@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { AlertTriangle, Check, Loader2, Play, Plus, Search } from 'lucide-react';
-import { cleanTrackTitle, fetchYouTubeVideo, parseYouTubeInput } from '@/lib/integrations/youtube';
+import { AlertTriangle, Check, ListPlus, Loader2, Play, Plus, Search } from 'lucide-react';
+import { cleanTrackTitle, fetchYouTubePlaylist, fetchYouTubeVideo, parseYouTubeInput, parseYouTubePlaylist } from '@/lib/integrations/youtube';
 import { fetchLyrics } from '@/lib/integrations/lrclib';
 import { importFromYouTube } from '@/lib/integrations/adapter';
 import { useImportsStore } from '@/lib/integrations/importsStore';
@@ -22,6 +22,9 @@ const LYRICS_CHIP = {
 export default function YouTubeImportCard({ onPlay }) {
   const items = useImportsStore((s) => s.items);
   const add = useImportsStore((s) => s.add);
+  const addMany = useImportsStore((s) => s.addMany);
+  const [playlist, setPlaylist] = useState(null); // { title, total, truncated, items, picked:Set }
+  const [savedCount, setSavedCount] = useState(0);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,13 +44,51 @@ export default function YouTubeImportCard({ onPlay }) {
     }
   };
 
+  const loadPlaylist = async (listId) => {
+    setError('');
+    setVideo(null);
+    setSavedCount(0);
+    setBusy(true);
+    try {
+      const data = await fetchYouTubePlaylist(listId);
+      if (data.items.length === 0) return setError('That playlist has no videos that can be imported.');
+      setPlaylist({ ...data, picked: new Set(data.items.filter((v) => v.playable).map((v) => v.videoId)) });
+    } catch (err) {
+      setError(err.message || 'Could not read that playlist.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const togglePick = (id) =>
+    setPlaylist((pl) => {
+      const picked = new Set(pl.picked);
+      if (picked.has(id)) picked.delete(id);
+      else picked.add(id);
+      return { ...pl, picked };
+    });
+
+  const savePlaylist = () => {
+    const chosen = playlist.items.filter((v) => playlist.picked.has(v.videoId));
+    addMany(
+      chosen.map((v) => {
+        const c = cleanTrackTitle(v.title, v.channelTitle);
+        return importFromYouTube(v, { title: c.title || v.title, artist: c.artist || v.channelTitle });
+      }),
+    );
+    setSavedCount(chosen.length);
+  };
+
   const lookUp = async (e) => {
     e.preventDefault();
     setError('');
     setVideo(null);
+    setPlaylist(null);
     const parsed = parseYouTubeInput(input);
+    const listId = parseYouTubePlaylist(input);
+    if (!parsed && listId) return loadPlaylist(listId);
     if (!parsed) {
-      setError(/list=/.test(input) && !/v=/.test(input) ? 'That is a playlist link - paste the link of a single video.' : 'That does not look like a YouTube video link.');
+      setError('That does not look like a YouTube video or playlist link.');
       return;
     }
     setBusy(true);
@@ -72,16 +113,60 @@ export default function YouTubeImportCard({ onPlay }) {
 
   return (
     <section className="rounded-[4px] border border-page-fg/15 bg-page-fg/[0.04] p-5">
-      <h2 className="font-[family-name:var(--font-anton)] text-2xl uppercase tracking-wide text-juow-soft">From a YouTube link</h2>
-      <p className="mt-1 text-sm text-juow-soft/55">Title, cover and length come from YouTube; lyrics from LRCLIB. A <code className="rounded bg-page-fg/10 px-1">?t=90</code> start time in the link is kept.</p>
+      <h2 className="font-[family-name:var(--font-anton)] text-2xl uppercase tracking-wide text-juow-soft">From YouTube</h2>
+      <p className="mt-1 text-sm text-juow-soft/55">Paste a video or a public playlist. Title, cover and length come from YouTube; lyrics from LRCLIB. A <code className="rounded bg-page-fg/10 px-1">?t=90</code> start time in a video link is kept.</p>
 
       <form onSubmit={lookUp} className="mt-4 flex gap-2">
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" aria-label="YouTube link" className={field} />
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="YouTube video or playlist link" aria-label="YouTube link" className={field} />
         <button type="submit" disabled={busy || !input.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[4px] bg-juow-accent px-4 text-xs font-semibold uppercase tracking-wider text-black disabled:opacity-40">
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Look up
         </button>
       </form>
+      {parseYouTubeInput(input) && parseYouTubePlaylist(input) && (
+        <button type="button" onClick={() => loadPlaylist(parseYouTubePlaylist(input))} disabled={busy} className="mt-2 inline-flex items-center gap-1.5 text-xs text-juow-accent underline underline-offset-4 hover:no-underline">
+          <ListPlus className="size-3.5" /> This link is inside a playlist - import the whole playlist instead
+        </button>
+      )}
       {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
+
+      {playlist && (
+        <div className="mt-5 rounded-[4px] border border-page-fg/15">
+          <div className="flex items-center justify-between gap-3 border-b border-page-fg/10 px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-juow-soft">{playlist.title || 'Playlist'}</p>
+              <p className="text-xs text-juow-soft/50">
+                {playlist.items.length} of {playlist.total} videos
+                {playlist.truncated ? ` (the first ${playlist.items.length})` : ''}
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-3 text-xs text-juow-soft/60">
+              <button type="button" onClick={() => setPlaylist((pl) => ({ ...pl, picked: new Set(pl.items.filter((v) => v.playable).map((v) => v.videoId)) }))} className="hover:text-juow-accent">All</button>
+              <button type="button" onClick={() => setPlaylist((pl) => ({ ...pl, picked: new Set() }))} className="hover:text-juow-accent">None</button>
+            </div>
+          </div>
+          <ul className="max-h-80 divide-y divide-page-fg/10 overflow-y-auto">
+            {playlist.items.map((v) => (
+              <li key={v.videoId} className={cn('flex items-center gap-3 px-3 py-2', !v.playable && 'opacity-50')}>
+                <input type="checkbox" checked={playlist.picked.has(v.videoId)} disabled={!v.playable} onChange={() => togglePick(v.videoId)} aria-label={`Select ${v.title}`} className="size-4 accent-[var(--color-juow-accent)]" />
+                <img src={v.thumbnail} alt="" onError={handleImageError} className="aspect-video w-16 shrink-0 rounded-[2px] object-cover" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs text-juow-soft">{v.title}</p>
+                  <p className="truncate text-[0.7rem] text-juow-soft/50">
+                    {v.channelTitle} · {fmt(v.durationSec)}
+                    {!v.playable && ' · cannot be played here'}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-center justify-between gap-3 border-t border-page-fg/10 px-3 py-2.5">
+            <p className="text-xs text-emerald-500">{savedCount > 0 ? `Saved ${savedCount} to My imports.` : ''}</p>
+            <button type="button" onClick={savePlaylist} disabled={playlist.picked.size === 0} className="inline-flex h-9 items-center gap-2 rounded-[4px] bg-juow-accent px-4 text-xs font-semibold uppercase tracking-wider text-black disabled:opacity-40">
+              <Plus className="size-3.5" /> Save {playlist.picked.size} to my imports
+            </button>
+          </div>
+        </div>
+      )}
 
       {video && item && (
         <div className="mt-5 rounded-[4px] border border-page-fg/15 p-3">
