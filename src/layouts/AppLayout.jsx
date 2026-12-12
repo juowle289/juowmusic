@@ -14,6 +14,8 @@ import { useLikesStore } from '@/stores/useLikesStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getAdminPlayableTracks, usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
+import { healPublicIndex } from '@/lib/adminData';
+import useIsAdmin from '@/hooks/useIsAdmin';
 import { ARTIST_NAV, HOME_NAV, LYRIC_NAV } from '@/config/navigation';
 
 function useHeaderConfig() {
@@ -93,6 +95,12 @@ export default function AppLayout() {
     usePublicSongsStore.getState().loadAll();
     usePublicArtistsStore.getState().loadAll();
   }, []);
+
+  // An admin opening the site repairs a stale search index (see healPublicIndex).
+  const { isAdmin } = useIsAdmin();
+  useEffect(() => {
+    if (isAdmin) healPublicIndex().catch(() => {});
+  }, [isAdmin]);
 
   return (
     <div className={themedRoute ? 'themed' : undefined}>

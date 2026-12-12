@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   query,
@@ -60,6 +61,29 @@ function refreshPublicCaches() {
       usePublicSongsStore.getState().refresh();
       usePublicArtistsStore.getState().refresh();
     });
+}
+
+/**
+ * Once per browser session, for an admin: compare the public index with the real
+ * collection (two cheap aggregation reads) and rebuild it if a published song is
+ * missing - e.g. one added while the rebuild failed, or by a path that never rebuilt.
+ * Visitors cannot read the collection, so only an admin's visit can repair the index.
+ */
+export async function healPublicIndex() {
+  try {
+    if (sessionStorage.getItem('juow:index-healed')) return false;
+    sessionStorage.setItem('juow:index-healed', '1');
+  } catch {
+    // no sessionStorage: just run
+  }
+  const songsCol = collection(db, 'songs');
+  const [all, drafts] = await Promise.all([getCountFromServer(songsCol), getCountFromServer(query(songsCol, where('status', '==', 'draft')))]);
+  const expected = all.data().count - drafts.data().count;
+  await usePublicSongsStore.getState().loadAll();
+  if (usePublicSongsStore.getState().songs.length === expected) return false;
+  await rebuildPublicIndex();
+  await Promise.all([usePublicSongsStore.getState().refresh(), usePublicArtistsStore.getState().refresh()]);
+  return true;
 }
 
 const isPublishedDoc = (data) => (data?.status ?? 'published') !== 'draft';
