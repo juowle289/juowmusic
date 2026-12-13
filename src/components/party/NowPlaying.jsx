@@ -45,10 +45,18 @@ function Range({ value, max, onChange, disabled, label }) {
 const ghostBtn = 'grid size-11 place-items-center rounded-full text-white/85 transition-colors duration-150 hover:bg-white/10 hover:text-white active:bg-white/20';
 
 /**
- * The room's stage - sized to fit the screen with NO scrolling: the cover shrinks
- * on short windows instead. Host controls: previous / play-pause / next and
- * repeat-this-song. Guests get a read-only progress bar. Reactions live behind a
- * small toggle so they never take up room.
+ * The room's stage, drawn as ONE rectangular card: the cover (or the YouTube video) and the
+ * player controls under it are exactly the same width. It is sized to fit the screen with no
+ * scrolling - on a short window the cover gets less tall (and is cropped) rather than the card
+ * getting taller.
+ *
+ * Host controls: previous / play-pause / next and repeat-this-song. Guests get a read-only
+ * progress bar. Reactions live behind a small toggle so they never take up room.
+ * `compact` is the smaller card used beside the large lyrics.
+ *
+ * Important: this component is rendered at the same place in the tree in every layout, so a
+ * YouTube iframe inside it is never torn down (and the video never restarts) when the layout
+ * changes - only the classes change.
  */
 export default function NowPlaying({ song, isPlaying, role, onReact, compact = false }) {
   const currentTime = usePlayerStore((s) => s.currentTime);
@@ -102,37 +110,46 @@ export default function NowPlaying({ song, isPlaying, role, onReact, compact = f
     if (pick) store.getState().playSong(pick, true);
   };
 
+  // --- one width for the whole card -------------------------------------------------------
+  // The cover's height follows the window height (so the card always fits without scrolling);
+  // the card is never narrower than the controls need (18rem).
+  const cover = compact ? 'clamp(8rem, calc(100svh - 25rem), 18rem)' : 'clamp(8rem, calc(100svh - 25rem), 26rem)';
+  const videoWidth = compact ? '22.5rem' : 'clamp(22.5rem, calc((100svh - 25rem) * 1.7778), 40rem)';
+  const widthClass = isYouTube
+    ? compact
+      ? 'w-full max-w-sm lg:w-[22.5rem]'
+      : 'w-full max-w-md lg:w-[var(--video-w)] lg:max-w-none'
+    : 'w-[min(18rem,100%)] lg:w-[max(var(--cover-h),18rem)]';
+
   return (
-    <div className={cn('mx-auto flex w-full flex-col items-center text-center', compact ? 'max-w-sm' : 'max-w-xl')}>
+    <div className={cn('mx-auto flex flex-col items-center text-center', widthClass)} style={{ '--cover-h': cover, '--video-w': videoWidth }}>
       {isYouTube ? (
         // The video is shown as it is - unobscured and uncropped, never as a backdrop.
-        <div className={cn('w-full shrink-0', compact ? 'max-w-sm lg:w-[22.5rem]' : 'max-w-md lg:w-[clamp(22.5rem,calc((100svh-25rem)*1.7778),40rem)] lg:max-w-none')}>
+        <div className="w-full">
           <PartyYouTube song={song} isHost={isHost} />
         </div>
       ) : (
-      /* Cover: width follows the window height on desktop so everything below it still fits. */
-      <div className={cn('relative aspect-square shrink-0', compact ? 'w-[min(14rem,52vw)] lg:w-[clamp(8rem,calc(100svh-27rem),15rem)]' : 'w-[min(18rem,62vw)] lg:w-[clamp(9rem,calc(100svh-25rem),26rem)]')}>
-        <AnimatePresence mode="wait" initial={false}>
-          {song ? (
-            <motion.img
-              key={song.slug}
-              src={song.coverSrc}
-              alt={`${song.songTitle} cover`}
-              onError={handleImageError}
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.02 }}
-              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-              className={cn('size-full rounded-[4px] object-cover shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] transition-[filter] duration-500', !isPlaying && 'brightness-75')}
-            />
-          ) : (
-            <div className="grid size-full place-items-center rounded-[4px] border border-dashed border-white/25 text-white/30">
-              <Radio className="size-12" />
-            </div>
-          )}
-        </AnimatePresence>
-      </div>
-
+        <div className="relative aspect-square w-full shrink-0 lg:aspect-auto lg:h-[var(--cover-h)]">
+          <AnimatePresence mode="wait" initial={false}>
+            {song ? (
+              <motion.img
+                key={song.slug}
+                src={song.coverSrc}
+                alt={`${song.songTitle} cover`}
+                onError={handleImageError}
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 1.02 }}
+                transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                className={cn('size-full rounded-[4px] object-cover shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] transition-[filter] duration-500', !isPlaying && 'brightness-75')}
+              />
+            ) : (
+              <div className="grid size-full place-items-center rounded-[4px] border border-dashed border-white/25 text-white/30">
+                <Radio className="size-12" />
+              </div>
+            )}
+          </AnimatePresence>
+        </div>
       )}
 
       {/* Title */}
@@ -165,8 +182,8 @@ export default function NowPlaying({ song, isPlaying, role, onReact, compact = f
       </div>
 
       {/* Controls: [repeat · reactions]  [prev · play · next]  [volume] */}
-      <div className="mt-2 grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
-        <div className="flex items-center justify-start gap-1">
+      <div className="mt-2 grid w-full grid-cols-[1fr_auto_1fr] items-center gap-1 sm:gap-2">
+        <div className="flex items-center justify-start gap-0.5">
           {isHost && (
             <button
               type="button"
@@ -210,30 +227,30 @@ export default function NowPlaying({ song, isPlaying, role, onReact, compact = f
         </div>
 
         {isHost ? (
-          <div className="flex items-center gap-2 sm:gap-3" role="group" aria-label="Playback controls">
+          <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Playback controls">
             <button type="button" onClick={goPrev} className={ghostBtn} aria-label="Previous">
               <SkipBack className="size-5 fill-current" />
             </button>
             <button
               type="button"
               onClick={() => (song ? store.getState().togglePlay() : startRandom())}
-              className="grid size-16 place-items-center rounded-full bg-white text-black transition-colors duration-150 hover:bg-white/85 active:bg-white/70"
+              className="grid size-14 place-items-center rounded-full bg-white text-black transition-colors duration-150 hover:bg-white/85 active:bg-white/70 sm:size-16"
               aria-label={isPlaying ? 'Pause' : 'Play'}
             >
-              {isPlaying ? <Pause className="size-7 fill-black" /> : <Play className="ml-0.5 size-7 fill-black" />}
+              {isPlaying ? <Pause className="size-6 fill-black sm:size-7" /> : <Play className="ml-0.5 size-6 fill-black sm:size-7" />}
             </button>
             <button type="button" onClick={() => store.getState().next()} className={ghostBtn} aria-label="Next">
               <SkipForward className="size-5 fill-current" />
             </button>
           </div>
         ) : (
-          <p className="max-w-[12rem] text-[0.7rem] leading-snug text-white/50">
-            <span className="font-semibold uppercase tracking-[0.14em] text-white/70">The host controls playback.</span> Your player follows automatically.
+          <p className="max-w-[9rem] text-[0.68rem] leading-snug text-white/50">
+            <span className="font-semibold uppercase tracking-[0.12em] text-white/70">Host controls playback.</span>
           </p>
         )}
 
         <label className="flex items-center justify-end gap-2 text-white/60">
-          <button type="button" onClick={() => store.getState().setVolume(volume > 0 ? 0 : 0.85)} aria-label={volume > 0 ? 'Mute' : 'Unmute'} className="hover:text-white">
+          <button type="button" onClick={() => store.getState().setVolume(volume > 0 ? 0 : 0.85)} aria-label={volume > 0 ? 'Mute' : 'Unmute'} className="grid size-9 place-items-center hover:text-white">
             {volume > 0 ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
           </button>
           <input
@@ -244,7 +261,7 @@ export default function NowPlaying({ song, isPlaying, role, onReact, compact = f
             value={volume}
             onChange={(e) => store.getState().setVolume(Number(e.target.value))}
             aria-label="Your volume"
-            className="hidden h-1 w-16 cursor-pointer accent-white sm:block"
+            className="hidden h-1 w-14 cursor-pointer accent-white sm:block"
           />
         </label>
       </div>

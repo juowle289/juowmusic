@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Navigate, Link, useSearchParams } from "react-router-dom";
 import {
   ResponsiveContainer,
@@ -40,6 +40,7 @@ import {
   X,
 } from "lucide-react";
 import SearchBox from "@/components/SearchBox";
+const ImportPanel = lazy(() => import("@/components/import/ImportPanel"));
 import ListeningWeather from "@/components/ListeningWeather";
 import LibraryPanel from "@/components/LibraryPanel";
 import { AboutTab, ShortcutsTab } from "@/components/ProfileExtraTabs";
@@ -279,7 +280,9 @@ export default function ProfilePage() {
             ? "library"
             : tabParam === "about"
               ? "about"
-              : tabParam === "shortcuts"
+              : tabParam === "import"
+                ? "import"
+                : tabParam === "shortcuts"
                 ? "shortcuts"
                 : "overview";
   const [settingsTab, setSettingsTab] = useState("account"); // 'account' | 'appearance'
@@ -390,9 +393,13 @@ export default function ProfilePage() {
               ? t("profile.tab.notifications")
               : tab === "about"
                 ? "About"
-                : "Shortcuts";
+                : tab === "import"
+                  ? "Import music"
+                  : "Shortcuts";
   const pageHint =
-    tab === "overview"
+    tab === "import"
+      ? "Bring in songs from YouTube, YouTube Music or Spotify."
+      : tab === "overview"
       ? "Manage your account and see how you've been listening."
       : tab === "settings"
         ? settingsTab === "appearance"
@@ -430,13 +437,9 @@ export default function ProfilePage() {
             <SidebarTabButton active={tab === "library"} onClick={() => goTab("library")} icon={Heart}>
               Library
             </SidebarTabButton>
-            <Link
-              to="/import"
-              className="flex w-full items-center gap-2.5 rounded-[4px] px-3 py-2 text-left text-sm font-medium whitespace-nowrap text-juow-soft/60 transition-colors hover:bg-page-fg/5 hover:text-juow-soft"
-            >
-              <Download className="size-4 shrink-0" />
+            <SidebarTabButton active={tab === "import"} onClick={() => goTab("import")} icon={Download}>
               Import music
-            </Link>
+            </SidebarTabButton>
             <SidebarTabButton active={tab === "activity"} onClick={() => goTab("activity")} icon={ScrollText}>
               {t("settings.tab.activity")}
             </SidebarTabButton>
@@ -1009,6 +1012,13 @@ export default function ProfilePage() {
               </motion.section>
             )}
 
+            {tab === "import" && (
+              <motion.section key="import" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
+                <Suspense fallback={<p className="text-sm text-juow-soft/50">Loading…</p>}>
+                  <ImportPanel />
+                </Suspense>
+              </motion.section>
+            )}
             {tab === "about" && (
               <motion.section key="about" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
                 <AboutTab />

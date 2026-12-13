@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import AppLayout from '@/layouts/AppLayout';
 import AuthLayout from '@/layouts/AuthLayout';
 import HomePage from '@/pages/HomePage';
@@ -19,7 +19,6 @@ import MusicLoader from '@/components/MusicLoader';
 const ArtistPage = lazy(() => import('@/pages/ArtistPage'));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
 const ExplorePage = lazy(() => import('@/pages/ExplorePage'));
-const ImportPage = lazy(() => import('@/pages/ImportPage'));
 const LyricSyncTool = lazy(() => import('@/pages/LyricSyncTool'));
 const PartyPage = lazy(() => import('@/pages/PartyPage'));
 
@@ -54,6 +53,14 @@ function RoutedBoundary({ children }) {
   return <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>;
 }
 
+/** /import used to be a page of its own; it is now the Import tab of the Profile page. The old address
+ * stays valid because it is also the redirect URI registered with Spotify (the OAuth code in the
+ * query string is passed on). */
+function ImportRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/profile?tab=import${search ? `&${search.slice(1)}` : ''}`} replace />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -78,14 +85,7 @@ export default function App() {
               </Suspense>
             }
           />
-          <Route
-            path="/import"
-            element={
-              <Suspense fallback={<LazyFallback />}>
-                <ImportPage />
-              </Suspense>
-            }
-          />
+          <Route path="/import" element={<ImportRedirect />} />
           <Route
             path="/party/:partyId"
             element={

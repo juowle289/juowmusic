@@ -69,11 +69,21 @@ export default function LyricsView({ slug, lyrics, variant = 'panel', canSeek = 
                 type="button"
                 onClick={() => seek(l.t)}
                 disabled={!canSeek}
+                style={stage && i !== active ? { filter: `blur(${Math.min(2.6, 0.7 + Math.abs(i - active) * 0.45)}px)` } : undefined}
                 className={cn(
-                  'block w-full text-left font-bold leading-tight transition-all duration-500 disabled:cursor-default',
+                  'block w-full origin-left text-left font-bold leading-tight transition-all duration-500 disabled:cursor-default',
                   stage ? 'text-[clamp(1.5rem,2.6vw,2.75rem)]' : 'text-lg',
-                  i === active ? 'text-white' : i < active ? 'text-white/25' : 'text-white/45',
-                  canSeek && i !== active && 'hover:text-white/80',
+                  // The current line stands out; everything else recedes (more so in the large view).
+                  i === active
+                    ? cn('text-white', stage && 'scale-[1.03]')
+                    : stage
+                      ? i < active
+                        ? 'text-white/[0.14]'
+                        : 'text-white/[0.24]'
+                      : i < active
+                        ? 'text-white/25'
+                        : 'text-white/45',
+                  canSeek && i !== active && (stage ? 'hover:!blur-0 hover:text-white/70' : 'hover:text-white/80'),
                 )}
               >
                 {l.text || '♪'}
@@ -93,7 +103,8 @@ export default function LyricsView({ slug, lyrics, variant = 'panel', canSeek = 
       <div className={cn('relative flex min-h-0 flex-col', className)}>
         <div
           ref={boxRef}
-          className="min-h-0 flex-1 overflow-y-auto pr-4 [mask-image:linear-gradient(to_bottom,transparent,#000_14%,#000_80%,transparent)]"
+          style={{ scrollbarWidth: 'none' }}
+          className="min-h-0 flex-1 overflow-y-auto pr-4 [mask-image:linear-gradient(to_bottom,transparent,#000_14%,#000_80%,transparent)] [&::-webkit-scrollbar]:hidden"
         >
           {body}
         </div>

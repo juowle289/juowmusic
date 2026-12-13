@@ -9,6 +9,7 @@ import DataTable from '@/components/admin/DataTable';
 import Pagination from '@/components/admin/Pagination';
 import { Button } from '@/components/ui/button';
 import Select from '@/components/admin/Select';
+import AdminCheckbox from '@/components/admin/AdminCheckbox';
 import { cn } from '@/lib/utils';
 
 const BADGE = {
@@ -222,7 +223,7 @@ export default function ImportExportDialog({ kind, onClose, onImported }) {
                   />
                 </label>
                 <label className="inline-flex cursor-pointer items-center gap-2 text-foreground">
-                  <input type="checkbox" checked={forceDraft} onChange={(e) => setForceDraft(e.target.checked)} className="size-4 accent-[#feec93]" />
+                  <AdminCheckbox checked={forceDraft} onChange={(e) => setForceDraft(e.target.checked)} label="Import everything as draft" />
                   Import everything as drafts
                 </label>
               </div>

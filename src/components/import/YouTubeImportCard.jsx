@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AlertTriangle, Check, ListPlus, Loader2, Play, Plus, Search } from 'lucide-react';
 import { cleanTrackTitle, explainUnsupportedYouTubeLink, fetchYouTubePlaylist, fetchYouTubeVideo, parseYouTubeInput, parseYouTubePlaylist } from '@/lib/integrations/youtube';
 import { fetchLyrics } from '@/lib/integrations/lrclib';
 import { importFromYouTube } from '@/lib/integrations/adapter';
 import { useImportsStore } from '@/lib/integrations/importsStore';
 import { handleImageError } from '@/lib/imageFallback';
+import ThemedCheckbox from '@/components/ui/themed-checkbox';
+import ImportProgress from '@/components/import/ImportProgress';
 import { cn } from '@/lib/utils';
 
 const field = 'h-10 w-full rounded-[4px] border border-page-fg/20 bg-transparent px-3 text-sm text-juow-soft outline-none placeholder:text-juow-soft/35 focus:border-juow-accent';
@@ -17,42 +19,6 @@ const LYRICS_CHIP = {
   none: ['No lyrics found', 'text-juow-soft/50'],
   error: ['Lyrics service unavailable', 'text-juow-soft/50'],
 };
-
-/**
- * Shown while a playlist / album is being read. Big ones need several round trips to YouTube
- * (50 videos per page, then their lengths), so the person is told what is going on and roughly how
- * long it can take, with a running clock - a frozen-looking page reads as "broken".
- */
-function ImportProgress({ label }) {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    const t0 = Date.now();
-    const id = setInterval(() => setSeconds(Math.floor((Date.now() - t0) / 1000)), 500);
-    return () => clearInterval(id);
-  }, []);
-  const message =
-    seconds < 4
-      ? 'Contacting YouTube…'
-      : seconds < 12
-        ? `Reading the track list of this ${label}…`
-        : seconds < 30
-          ? 'Larger lists can take 15–30 seconds. Almost there…'
-          : 'Still working - YouTube is slow right now. This can take up to a minute.';
-  return (
-    <div className="mt-5 rounded-[4px] border border-page-fg/15 p-4" role="status" aria-live="polite">
-      <div className="flex items-center justify-between gap-3 text-sm text-juow-soft">
-        <span className="flex items-center gap-2">
-          <Loader2 className="size-4 animate-spin text-juow-accent" /> {message}
-        </span>
-        <span className="font-mono text-xs tabular-nums text-juow-soft/50">{seconds}s</span>
-      </div>
-      <div className="mt-3 h-1 overflow-hidden rounded-full bg-page-fg/10">
-        <div className="h-full w-1/3 animate-[import-slide_1.4s_ease-in-out_infinite] rounded-full bg-juow-accent" />
-      </div>
-      <p className="mt-2 text-xs text-juow-soft/45">Expected 5–30 seconds depending on length. Keep this page open.</p>
-    </div>
-  );
-}
 
 /** Paste a YouTube link -> metadata (YouTube Data API) + cleaned title/artist + a lyrics probe (LRCLIB). */
 export default function YouTubeImportCard({ onPlay }) {
@@ -196,7 +162,7 @@ export default function YouTubeImportCard({ onPlay }) {
           <ul className="max-h-80 divide-y divide-page-fg/10 overflow-y-auto">
             {playlist.items.map((v) => (
               <li key={v.videoId} className={cn('flex items-center gap-3 px-3 py-2', !v.playable && 'opacity-50')}>
-                <input type="checkbox" checked={playlist.picked.has(v.videoId)} disabled={!v.playable} onChange={() => togglePick(v.videoId)} aria-label={`Select ${v.title}`} className="size-4 accent-[var(--color-juow-accent)]" />
+                <ThemedCheckbox checked={playlist.picked.has(v.videoId)} disabled={!v.playable} onChange={() => togglePick(v.videoId)} label={`Select ${v.title}`} />
                 <img src={v.thumbnail} alt="" onError={handleImageError} className="aspect-video w-16 shrink-0 rounded-[2px] object-cover" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs text-juow-soft">{v.title}</p>
