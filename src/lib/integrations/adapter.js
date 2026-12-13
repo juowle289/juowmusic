@@ -33,13 +33,13 @@ export function fromImport(item) {
 }
 
 /** Item from a YouTube lookup + (possibly edited) cleaned title/artist. */
-export function importFromYouTube(video, { title, artist, start = 0 }) {
+export function importFromYouTube(video, { title, artist, album = '', start = 0 }) {
   return {
     id: `yt_${video.videoId}`,
     source: 'youtube',
     title,
     artist,
-    album: '',
+    album,
     coverUrl: video.thumbnail,
     durationSec: video.durationSec,
     videoId: video.videoId,

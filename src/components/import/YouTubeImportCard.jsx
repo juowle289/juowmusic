@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, ListPlus, Loader2, Play, Plus, Search } from 'lucide-react';
-import { cleanTrackTitle, fetchYouTubePlaylist, fetchYouTubeVideo, parseYouTubeInput, parseYouTubePlaylist } from '@/lib/integrations/youtube';
+import { cleanTrackTitle, explainUnsupportedYouTubeLink, fetchYouTubePlaylist, fetchYouTubeVideo, parseYouTubeInput, parseYouTubePlaylist } from '@/lib/integrations/youtube';
 import { fetchLyrics } from '@/lib/integrations/lrclib';
 import { importFromYouTube } from '@/lib/integrations/adapter';
 import { useImportsStore } from '@/lib/integrations/importsStore';
@@ -18,6 +18,42 @@ const LYRICS_CHIP = {
   error: ['Lyrics service unavailable', 'text-juow-soft/50'],
 };
 
+/**
+ * Shown while a playlist / album is being read. Big ones need several round trips to YouTube
+ * (50 videos per page, then their lengths), so the person is told what is going on and roughly how
+ * long it can take, with a running clock - a frozen-looking page reads as "broken".
+ */
+function ImportProgress({ label }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const t0 = Date.now();
+    const id = setInterval(() => setSeconds(Math.floor((Date.now() - t0) / 1000)), 500);
+    return () => clearInterval(id);
+  }, []);
+  const message =
+    seconds < 4
+      ? 'Contacting YouTube…'
+      : seconds < 12
+        ? `Reading the track list of this ${label}…`
+        : seconds < 30
+          ? 'Larger lists can take 15–30 seconds. Almost there…'
+          : 'Still working - YouTube is slow right now. This can take up to a minute.';
+  return (
+    <div className="mt-5 rounded-[4px] border border-page-fg/15 p-4" role="status" aria-live="polite">
+      <div className="flex items-center justify-between gap-3 text-sm text-juow-soft">
+        <span className="flex items-center gap-2">
+          <Loader2 className="size-4 animate-spin text-juow-accent" /> {message}
+        </span>
+        <span className="font-mono text-xs tabular-nums text-juow-soft/50">{seconds}s</span>
+      </div>
+      <div className="mt-3 h-1 overflow-hidden rounded-full bg-page-fg/10">
+        <div className="h-full w-1/3 animate-[import-slide_1.4s_ease-in-out_infinite] rounded-full bg-juow-accent" />
+      </div>
+      <p className="mt-2 text-xs text-juow-soft/45">Expected 5–30 seconds depending on length. Keep this page open.</p>
+    </div>
+  );
+}
+
 /** Paste a YouTube link -> metadata (YouTube Data API) + cleaned title/artist + a lyrics probe (LRCLIB). */
 export default function YouTubeImportCard({ onPlay }) {
   const items = useImportsStore((s) => s.items);
@@ -25,6 +61,7 @@ export default function YouTubeImportCard({ onPlay }) {
   const addMany = useImportsStore((s) => s.addMany);
   const [playlist, setPlaylist] = useState(null); // { title, total, truncated, items, picked:Set }
   const [savedCount, setSavedCount] = useState(0);
+  const [loadingKind, setLoadingKind] = useState(''); // 'album' | 'playlist' while one is being read
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -49,6 +86,7 @@ export default function YouTubeImportCard({ onPlay }) {
     setVideo(null);
     setSavedCount(0);
     setBusy(true);
+    setLoadingKind(listId.startsWith('OLAK5uy_') ? 'album' : 'playlist');
     try {
       const data = await fetchYouTubePlaylist(listId);
       if (data.items.length === 0) return setError('That playlist has no videos that can be imported.');
@@ -57,6 +95,7 @@ export default function YouTubeImportCard({ onPlay }) {
       setError(err.message || 'Could not read that playlist.');
     } finally {
       setBusy(false);
+      setLoadingKind('');
     }
   };
 
@@ -73,7 +112,7 @@ export default function YouTubeImportCard({ onPlay }) {
     addMany(
       chosen.map((v) => {
         const c = cleanTrackTitle(v.title, v.channelTitle);
-        return importFromYouTube(v, { title: c.title || v.title, artist: c.artist || v.channelTitle });
+        return importFromYouTube(v, { title: c.title || v.title, artist: c.artist || v.channelTitle, album: playlist.kind === 'album' ? playlist.title : '' });
       }),
     );
     setSavedCount(chosen.length);
@@ -87,6 +126,11 @@ export default function YouTubeImportCard({ onPlay }) {
     const parsed = parseYouTubeInput(input);
     const listId = parseYouTubePlaylist(input);
     if (!parsed && listId) return loadPlaylist(listId);
+    const unsupported = explainUnsupportedYouTubeLink(input);
+    if (unsupported) {
+      setError(unsupported);
+      return;
+    }
     if (!parsed) {
       setError('That does not look like a YouTube video or playlist link.');
       return;
@@ -114,10 +158,10 @@ export default function YouTubeImportCard({ onPlay }) {
   return (
     <section className="rounded-[4px] border border-page-fg/15 bg-page-fg/[0.04] p-5">
       <h2 className="font-[family-name:var(--font-anton)] text-2xl uppercase tracking-wide text-juow-soft">From YouTube</h2>
-      <p className="mt-1 text-sm text-juow-soft/55">Paste a video or a public playlist. Title, cover and length come from YouTube; lyrics from LRCLIB. A <code className="rounded bg-page-fg/10 px-1">?t=90</code> start time in a video link is kept.</p>
+      <p className="mt-1 text-sm text-juow-soft/55">Paste a video, a public playlist, or a YouTube Music album / playlist. Title, cover and length come from YouTube; lyrics from LRCLIB. A <code className="rounded bg-page-fg/10 px-1">?t=90</code> start time in a video link is kept.</p>
 
       <form onSubmit={lookUp} className="mt-4 flex gap-2">
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="YouTube video or playlist link" aria-label="YouTube link" className={field} />
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="YouTube / YouTube Music: video, album or playlist link" aria-label="YouTube link" className={field} />
         <button type="submit" disabled={busy || !input.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[4px] bg-juow-accent px-4 text-xs font-semibold uppercase tracking-wider text-black disabled:opacity-40">
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Look up
         </button>
@@ -129,11 +173,16 @@ export default function YouTubeImportCard({ onPlay }) {
       )}
       {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
 
+      {busy && loadingKind && <ImportProgress label={loadingKind} />}
+
       {playlist && (
         <div className="mt-5 rounded-[4px] border border-page-fg/15">
           <div className="flex items-center justify-between gap-3 border-b border-page-fg/10 px-3 py-2.5">
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-juow-soft">{playlist.title || 'Playlist'}</p>
+              <p className="truncate text-sm font-medium text-juow-soft">
+                <span className="mr-2 rounded-[2px] bg-juow-accent/15 px-1.5 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider text-juow-accent">{playlist.kind === 'album' ? 'Album' : 'Playlist'}</span>
+                {playlist.title || (playlist.kind === 'album' ? 'Album' : 'Playlist')}
+              </p>
               <p className="text-xs text-juow-soft/50">
                 {playlist.items.length} of {playlist.total} videos
                 {playlist.truncated ? ` (the first ${playlist.items.length})` : ''}

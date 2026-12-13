@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { ArrowLeft } from 'lucide-react';
 import SiteFooter from '@/components/SiteFooter';
 import YouTubeImportCard from '@/components/import/YouTubeImportCard';
 import SpotifyImportCard from '@/components/import/SpotifyImportCard';
@@ -32,6 +33,8 @@ export default function ImportPage() {
   const [spotifyKey, setSpotifyKey] = useState(0);
   const [spotifyNotice, setSpotifyNotice] = useState('');
   const handledOAuth = useRef(false);
+  // Back to wherever the person came from (e.g. the Profile page); a direct visit has nowhere to go back to.
+  const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate('/'));
 
   useEffect(() => {
     setUser(user?.uid ?? null);
@@ -67,6 +70,13 @@ export default function ImportPage() {
     <div className="min-h-screen bg-page text-juow-soft">
       <main className="mx-auto max-w-7xl px-4 pb-32 pt-28 sm:px-8">
         <header>
+          <button
+            type="button"
+            onClick={goBack}
+            className="mb-6 inline-flex items-center gap-2 text-sm text-juow-soft/60 transition-colors hover:text-juow-accent"
+          >
+            <ArrowLeft className="size-4" /> Back
+          </button>
           <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }} className="text-xs font-semibold uppercase tracking-[0.3em] text-juow-accent">
             Import
           </motion.p>

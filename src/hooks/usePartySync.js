@@ -20,6 +20,15 @@ import { ensureFirebaseUser } from '@/lib/ensureAuth';
 import { usePartyHostStore } from '@/lib/partyHostStore';
 
 const HEARTBEAT_MS = 4000;
+
+/** Drops `undefined` values (recursively) - Firestore rejects them. */
+const defined = (v) => {
+  if (Array.isArray(v)) return v.map(defined);
+  if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+    return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, defined(x)]));
+  }
+  return v;
+};
 // After a hard seek, wait this long before judging drift again (the element
 // needs a moment to land on the new position - longer on iPhone, which re-buffers).
 const SEEK_SETTLE_MS = SYNC_PARAMS.settleMs;
@@ -203,7 +212,7 @@ export function usePartySync(partyId, role, displayName) {
           position: s.syncApi?.getCurrentTime?.() ?? s.currentTime,
           sampledAt: getServerNow(),
           outputLatency: s.syncApi?.getOutputLatency?.() ?? 0,
-          queue: usePartyHostStore.getState().queue,
+          queue: defined(usePartyHostStore.getState().queue),
           autoplay: usePartyHostStore.getState().autoplay,
           clockQuality: useClockStore.getState().quality,
           // (Re)opening the room clears a previous "host left" mark.
@@ -211,7 +220,13 @@ export function usePartySync(partyId, role, displayName) {
           updatedAt: serverTimestamp(),
         },
         { merge: true },
-      );
+      )
+        .then(() => window.dispatchEvent(new CustomEvent('juow:party-push', { detail: null })))
+        .catch((error) => {
+          // Not swallowed any more: if the room stops updating, the host sees why.
+          console.warn('[party] could not update the room:', error);
+          window.dispatchEvent(new CustomEvent('juow:party-push', { detail: error?.message || String(error) }));
+        });
     };
 
     // Leading + trailing throttle: the first change goes out at once, a burst

@@ -514,6 +514,10 @@ export default function GlobalAudioPlayer() {
     onPlaybackStarted: () => {
       if (usePlayerStore.getState().playbackBlocked) usePlayerStore.setState({ playbackBlocked: false });
     },
+    // Audio is "playing" but the browser's audio context is not running: needs a tap to resume.
+    onContextStalled: () => {
+      if (usePlayerStore.getState().isPlaying) usePlayerStore.setState({ playbackBlocked: true });
+    },
   });
 
   // Expose precise position / playbackRate / output latency to the Listening

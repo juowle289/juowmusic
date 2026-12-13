@@ -43,22 +43,45 @@ export function parseYouTubeInput(input) {
   return { videoId: id, start: parseTimestamp(t) };
 }
 
-/** The playlist id of a youtube.com / youtu.be / music.youtube.com link, or null. Personal
- * lists (Watch later, Liked) and auto-generated mixes (RD...) are not importable. */
+const isYouTubeHost = (host) => ['youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host);
+const toUrl = (raw) => {
+  try {
+    return new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The playlist id of a youtube.com / youtu.be / music.youtube.com link, or null.
+ * Covers YouTube Music too: a playlist (`?list=PL...`), an ALBUM's playlist (`?list=OLAK5uy_...`,
+ * what YouTube Music's Share button gives for an album) and `/browse/VL<playlist id>` pages.
+ * Personal lists (Watch later, Liked) and auto-generated mixes (RD...) are not importable.
+ */
 export function parseYouTubePlaylist(input) {
   const raw = String(input ?? '').trim();
   if (!raw) return null;
-  let url;
-  try {
-    url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
-  } catch {
-    return /^PL[\w-]{10,}$/.test(raw) ? raw : null;
-  }
+  const url = toUrl(raw);
+  if (!url) return /^(PL|OLAK5uy_|UU|FL)[\w-]{8,}$/.test(raw) ? raw : null;
   const host = url.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
-  if (!['youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host)) return null;
-  const list = url.searchParams.get('list');
+  if (!isYouTubeHost(host)) return null;
+  let list = url.searchParams.get('list');
+  const browse = url.pathname.match(/^\/browse\/VL([\w-]{10,64})$/); // music.youtube.com/browse/VLPLxxxx
+  if (!list && browse) list = browse[1];
   if (!list || !/^[\w-]{10,64}$/.test(list) || /^(WL|LL|RD)/.test(list)) return null;
   return list;
+}
+
+/** An album page address (music.youtube.com/browse/MPREb_...) names a page, not a playlist, and
+ * only YouTube's private web API can turn it into tracks. Returns help text, or null. */
+export function explainUnsupportedYouTubeLink(input) {
+  const url = toUrl(String(input ?? '').trim());
+  if (!url) return null;
+  const host = url.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+  if (isYouTubeHost(host) && /^\/browse\/MPRE/.test(url.pathname)) {
+    return 'That is an album page address, which cannot be read directly. In YouTube Music open the album, press Share, and paste that link instead - it contains "list=OLAK5uy…".';
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -117,7 +140,7 @@ export function simplifyForSearch(title) {
 export const fetchYouTubeVideo = (videoId) => callApi('youtube', { action: 'video', id: videoId });
 
 /** { title, total, truncated, items: [video...] } for a public playlist (max 200 videos). */
-export const fetchYouTubePlaylist = (listId) => callApi('youtube', { action: 'playlist', id: listId }, { timeoutMs: 30000 });
+export const fetchYouTubePlaylist = (listId) => callApi('youtube', { action: 'playlist', id: listId }, { timeoutMs: 60000 });
 
 /** Candidates for a song (best first). `track`: { title, artists|artist, durationSec } */
 export async function searchYouTubeForTrack(track) {

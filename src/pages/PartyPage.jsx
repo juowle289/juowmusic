@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Check, ChevronLeft, Copy, ListMusic, Loader2, LogOut, MessageCircle, PanelRightClose, PanelRightOpen, QrCode, Users } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, Copy, ListMusic, Loader2, LogOut, MessageCircle, Mic, PanelRightClose, PanelRightOpen, QrCode, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { usePartySync } from '@/hooks/usePartySync';
 import usePartyConductor from '@/hooks/usePartyConductor';
@@ -11,6 +11,8 @@ import NowPlaying from '@/components/party/NowPlaying';
 import QueuePanel from '@/components/party/QueuePanel';
 import ChatPanel from '@/components/party/ChatPanel';
 import ListenersPanel from '@/components/party/ListenersPanel';
+import LyricsView from '@/components/party/LyricsView';
+import useLyrics from '@/hooks/useLyrics';
 import JoinGate from '@/components/party/JoinGate';
 import ShareRoomModal from '@/components/party/ShareRoomModal';
 import { isHostOfParty } from '@/lib/party';
@@ -23,6 +25,7 @@ import useDocumentTitle from '@/hooks/useDocumentTitle';
 const NICKNAME_KEY = 'juowmusic-party-nickname';
 const PANEL_KEY = 'juowmusic-party-panel';
 const TABS = [
+  ['lyrics', 'Lyrics', Mic],
   ['chat', 'Chat', MessageCircle],
   ['queue', 'Up next', ListMusic],
   ['room', 'Room', Users],
@@ -64,7 +67,16 @@ export default function PartyPage() {
   const displayName = user?.displayName || user?.email || nickname;
   const [nicknameInput, setNicknameInput] = useState('');
   const [listening, setListening] = useState(role === 'host'); // a guest has not tapped yet
-  const [tab, setTab] = useState('chat');
+  const [tab, setTab] = useState('lyrics');
+  // Lyrics shown big in the main view (left: a compact player, right: the lyrics), like Spotify's lyrics screen.
+  const [lyricsFocus, setLyricsFocus] = useState(false);
+  // Host only: the room document could not be written (see usePartySync) - guests would silently stop following.
+  const [syncError, setSyncError] = useState(null);
+  useEffect(() => {
+    const onPush = (e) => setSyncError(e.detail);
+    window.addEventListener('juow:party-push', onPush);
+    return () => window.removeEventListener('juow:party-push', onPush);
+  }, []);
   // The side panel (Chat / Up next / Room) can be folded away to give the stage the whole screen.
   const [panelOpen, setPanelOpen] = useState(() => {
     try {
@@ -90,6 +102,8 @@ export default function PartyPage() {
   const song = role === 'host' ? (localSong ?? party?.song ?? null) : (party?.song ?? null);
   const isPlaying = role === 'host' ? localIsPlaying : !!party?.isPlaying;
 
+  const duration = usePlayerStore((s) => s.duration);
+  const lyrics = useLyrics(song, duration);
   const ended = Boolean(party?.ended && role === 'guest');
   const listeners = Math.max(1, members.length);
   const roomTitle = role === 'host' ? 'Your room' : `${party?.hostName || 'Host'}'s room`;
@@ -206,6 +220,11 @@ export default function PartyPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          {role === 'host' && syncError && (
+            <span className="hidden max-w-[16rem] items-center gap-1.5 truncate rounded-full border border-amber-500/50 bg-amber-500/10 px-3 py-1.5 text-[0.7rem] text-amber-300 md:inline-flex" title={syncError}>
+              <AlertTriangle className="size-3.5 shrink-0" /> Room not updating
+            </span>
+          )}
           {role === 'guest' && !ended && <SyncChip />}
           <button type="button" onClick={copyLink} className={iconBtn}>
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
@@ -223,7 +242,16 @@ export default function PartyPage() {
       {/* ------------------------------------------------- stage + sidebar */}
       <div className={cn('relative z-10 grid flex-1 lg:min-h-0 lg:grid-rows-1 lg:transition-[grid-template-columns] lg:duration-300', panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_26rem]' : 'lg:grid-cols-[minmax(0,1fr)_0rem]')}>
         <section className="relative flex items-center justify-center px-4 py-6 lg:min-h-0 lg:overflow-hidden">
-          <NowPlaying song={song} isPlaying={isPlaying} role={role} onReact={sendReaction} />
+          {lyricsFocus ? (
+            <div className="flex w-full max-w-6xl flex-col gap-8 lg:h-full lg:flex-row lg:items-center lg:gap-12">
+              <div className="mx-auto w-full max-w-sm shrink-0 lg:w-[24rem]">
+                <NowPlaying song={song} isPlaying={isPlaying} role={role} onReact={sendReaction} compact />
+              </div>
+              <LyricsView slug={song?.slug} lyrics={lyrics} variant="stage" canSeek={role === 'host'} className="h-[24rem] w-full lg:h-full lg:flex-1" />
+            </div>
+          ) : (
+            <NowPlaying song={song} isPlaying={isPlaying} role={role} onReact={sendReaction} />
+          )}
 
           {ended && (
             <div className="absolute inset-0 z-20 grid place-items-center bg-black/65 p-4 backdrop-blur-sm">
@@ -252,7 +280,7 @@ export default function PartyPage() {
           )}
         >
           <div className="flex shrink-0 items-stretch border-b border-white/10">
-          <div className="grid flex-1 grid-cols-3" role="tablist" aria-label="Room sections">
+          <div className="grid flex-1 grid-cols-4" role="tablist" aria-label="Room sections">
             {TABS.map(([id, label, Icon]) => (
               <button
                 key={id}
@@ -261,11 +289,11 @@ export default function PartyPage() {
                 aria-selected={tab === id}
                 onClick={() => switchTab(id)}
                 className={cn(
-                  'relative flex items-center justify-center gap-2 py-3.5 text-xs font-semibold uppercase tracking-[0.16em] transition-colors',
+                  'relative flex items-center justify-center gap-1.5 py-3.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] transition-colors',
                   tab === id ? 'text-juow-accent' : 'text-white/55 hover:text-white',
                 )}
               >
-                <Icon className="size-4" /> {label}
+                <Icon className="size-3.5" /> {label}
                 {id === 'chat' && unread > 0 && <span className="grid min-w-4 place-items-center rounded-full bg-juow-accent px-1 text-[0.6rem] font-bold text-black">{unread > 9 ? '9+' : unread}</span>}
                 {tab === id && <span className="absolute inset-x-3 bottom-0 h-[2px] bg-juow-accent" />}
               </button>
@@ -276,7 +304,10 @@ export default function PartyPage() {
           </button>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto w-[26rem] max-w-full">
+          <div className={cn('min-h-0 w-[26rem] max-w-full flex-1', tab === 'lyrics' ? 'overflow-hidden' : 'overflow-y-auto')}>
+            {tab === 'lyrics' && (
+              <LyricsView slug={song?.slug} lyrics={lyrics} variant="panel" canSeek={role === 'host'} focus={lyricsFocus} onToggleFocus={() => setLyricsFocus((f) => !f)} />
+            )}
             {tab === 'chat' && (
               <ChatPanel
                 messages={messages}
