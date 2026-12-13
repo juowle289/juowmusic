@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, AudioLines, Copy, ExternalLink, Eye, EyeOff, ImageOff, Lock, Music4, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, AudioLines, Copy, ExternalLink, Eye, EyeOff, ImageOff, Link2, Lock, Music4, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { playableTracks } from '@/data/playableTracks';
 import { readAdminIndex, songsAdmin } from '@/lib/adminData';
 import DataTable from '@/components/admin/DataTable';
@@ -9,6 +9,7 @@ import BulkBar from '@/components/admin/BulkBar';
 import StatusBadge from '@/components/admin/StatusBadge';
 import Toolbar, { FilterSelect } from '@/components/admin/Toolbar';
 import ImportExportDialog from '@/components/admin/ImportExportDialog';
+import YouTubeAdminImport from '@/components/admin/YouTubeAdminImport';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 
@@ -54,6 +55,7 @@ export default function AdminSongsList() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [dataOpen, setDataOpen] = useState(false);
+  const [ytOpen, setYtOpen] = useState(false);
 
   function load() {
     setLoadError('');
@@ -293,9 +295,14 @@ export default function AdminSongsList() {
         canClear={filtersActive}
         onClear={clearFilters}
         actions={
+          <>
+          <button type="button" onClick={() => setYtOpen(true)} className="inline-flex h-8 items-center gap-1.5 rounded-[3px] border border-border px-3 text-xs font-medium text-foreground transition-colors hover:border-juow-accent">
+            <Link2 className="size-3.5" /> From YouTube
+          </button>
           <button type="button" onClick={() => setDataOpen(true)} className="inline-flex h-8 items-center gap-1.5 rounded-[3px] border border-border px-3 text-xs font-medium text-foreground transition-colors hover:border-juow-accent">
             <ArrowLeftRight className="size-3.5" /> Import / Export
           </button>
+          </>
         }
       >
         <FilterSelect label="Status" value={status} onChange={setStatus} options={[['all', 'All'], ['published', 'Published'], ['draft', 'Draft']]} />
@@ -352,6 +359,7 @@ export default function AdminSongsList() {
         onDelete={() => runBulk('delete')}
         busy={bulkBusy}
       />
+      {ytOpen && <YouTubeAdminImport onClose={() => setYtOpen(false)} onImported={load} />}
       {dataOpen && <ImportExportDialog kind="songs" onClose={() => setDataOpen(false)} onImported={load} />}
     </div>
   );

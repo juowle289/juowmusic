@@ -66,6 +66,7 @@ function normalizeVideo(item) {
     title: item.snippet?.title ?? '',
     channelTitle: item.snippet?.channelTitle ?? '',
     thumbnail: bestThumb(item.snippet?.thumbnails),
+    publishedAt: item.snippet?.publishedAt ?? '',
     durationSec: isoDurationToSeconds(d.duration),
     embeddable: item.status?.embeddable !== false,
     ageRestricted: d.contentRating?.ytRating === 'ytAgeRestricted',

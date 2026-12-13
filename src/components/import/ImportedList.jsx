@@ -3,9 +3,11 @@ import { AlertTriangle, ExternalLink, Loader2, Play, Search, Sparkles, Trash2 } 
 import { searchYouTubeForTrack } from '@/lib/integrations/youtube';
 import { useImportsStore } from '@/lib/integrations/importsStore';
 import { handleImageError } from '@/lib/imageFallback';
+import Pager from '@/components/import/Pager';
 import { cn } from '@/lib/utils';
 
 const fmt = (s) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '–');
+const PAGE_SIZE = 10;
 const AUTO_THRESHOLD = 70; // a candidate this good is accepted without asking
 
 const STATUS = {
@@ -46,6 +48,9 @@ export default function ImportedList({ onPlay }) {
   const [options, setOptions] = useState({}); // id -> candidates awaiting a choice
   const [errors, setErrors] = useState({});
   const [bulk, setBulk] = useState(false);
+  const [page, setPage] = useState(0);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all'); // all | ready | pending | blocked
 
   const apply = (item, c) => {
     update(item.id, { videoId: c.videoId, channelTitle: c.channelTitle, matchStatus: 'ready', durationSec: item.durationSec || c.durationSec });
@@ -91,6 +96,21 @@ export default function ImportedList({ onPlay }) {
 
   const pending = items.filter((i) => i.matchStatus === 'pending' && !i.videoId).length;
 
+  // A long import is shown ten songs at a time, with a filter on top.
+  const needle = query.trim().toLowerCase();
+  const filtered = items.filter(
+    (i) => (filter === 'all' || i.matchStatus === filter) && (!needle || `${i.title} ${i.artist} ${i.album ?? ''}`.toLowerCase().includes(needle)),
+  );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const current = Math.min(page, pageCount - 1);
+  const pageItems = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const FILTERS = [
+    ['all', 'All', items.length],
+    ['ready', 'Ready', items.filter((i) => i.matchStatus === 'ready').length],
+    ['pending', 'Needs match', pending],
+    ['blocked', 'Blocked', items.filter((i) => i.matchStatus === 'blocked').length],
+  ];
+
   return (
     <section>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -109,11 +129,50 @@ export default function ImportedList({ onPlay }) {
         )}
       </div>
 
+      {items.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div className="relative min-w-48 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-juow-soft/40" />
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(0);
+              }}
+              placeholder="Filter by title, artist or album"
+              aria-label="Filter imports"
+              className="h-9 w-full rounded-[4px] border border-page-fg/20 bg-transparent pl-9 pr-3 text-sm text-juow-soft outline-none placeholder:text-juow-soft/35 focus:border-juow-accent"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Status filter">
+            {FILTERS.map(([id, label, count]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setFilter(id);
+                  setPage(0);
+                }}
+                aria-pressed={filter === id}
+                className={cn(
+                  'h-8 rounded-full border px-3 text-xs transition-colors',
+                  filter === id ? 'border-juow-accent bg-juow-accent/10 text-juow-accent' : 'border-page-fg/20 text-juow-soft/70 hover:border-juow-accent hover:text-juow-accent',
+                )}
+              >
+                {label} <span className="ml-1 font-mono opacity-60">{count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {items.length === 0 ? (
         <p className="mt-4 rounded-[4px] border border-dashed border-page-fg/25 px-4 py-8 text-center text-sm text-juow-soft/50">Nothing imported yet. Paste a YouTube link above to start.</p>
+      ) : filtered.length === 0 ? (
+        <p className="mt-4 rounded-[4px] border border-dashed border-page-fg/25 px-4 py-8 text-center text-sm text-juow-soft/50">No imported song matches that filter.</p>
       ) : (
         <ul className="mt-4 divide-y divide-page-fg/10 rounded-[4px] border border-page-fg/15">
-          {items.map((item) => {
+          {pageItems.map((item) => {
             const [label, tone] = STATUS[item.matchStatus] ?? STATUS.ready;
             const choices = options[item.id];
             return (
@@ -170,6 +229,8 @@ export default function ImportedList({ onPlay }) {
           })}
         </ul>
       )}
+
+      <Pager page={current} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} />
     </section>
   );
 }

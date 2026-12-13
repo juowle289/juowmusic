@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, Check, ChevronLeft, Copy, ListMusic, Loader2, LogOut, MessageCircle, Mic, PanelRightClose, PanelRightOpen, QrCode, Users } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, Copy, ListMusic, Loader2, LogOut, MessageCircle, Mic, Minimize2, PanelRightClose, PanelRightOpen, QrCode, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { usePartySync } from '@/hooks/usePartySync';
 import usePartyConductor from '@/hooks/usePartyConductor';
@@ -70,6 +70,13 @@ export default function PartyPage() {
   const [tab, setTab] = useState('lyrics');
   // Lyrics shown big in the main view (left: a compact player, right: the lyrics), like Spotify's lyrics screen.
   const [lyricsFocus, setLyricsFocus] = useState(false);
+  // Esc leaves the full-screen lyrics layer.
+  useEffect(() => {
+    if (!lyricsFocus) return undefined;
+    const onKey = (e) => e.key === 'Escape' && setLyricsFocus(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lyricsFocus]);
   // Host only: the room document could not be written (see usePartySync) - guests would silently stop following.
   const [syncError, setSyncError] = useState(null);
   useEffect(() => {
@@ -241,16 +248,32 @@ export default function PartyPage() {
 
       {/* ------------------------------------------------- stage + sidebar */}
       <div className={cn('relative z-10 grid flex-1 lg:min-h-0 lg:grid-rows-1 lg:transition-[grid-template-columns] lg:duration-300', panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_26rem]' : 'lg:grid-cols-[minmax(0,1fr)_0rem]')}>
-        <section className="relative flex items-center justify-center px-4 py-6 lg:min-h-0 lg:overflow-hidden">
-          {lyricsFocus ? (
-            <div className="flex w-full max-w-6xl flex-col gap-8 lg:h-full lg:flex-row lg:items-center lg:gap-12">
-              <div className="mx-auto w-full max-w-sm shrink-0 lg:w-[24rem]">
-                <NowPlaying song={song} isPlaying={isPlaying} role={role} onReact={sendReaction} compact />
-              </div>
-              <LyricsView slug={song?.slug} lyrics={lyrics} variant="stage" canSeek={role === 'host'} className="h-[24rem] w-full lg:h-full lg:flex-1" />
-            </div>
-          ) : (
-            <NowPlaying song={song} isPlaying={isPlaying} role={role} onReact={sendReaction} />
+        {/*
+          The stage. "Lyrics view" turns THIS element into a full-screen layer (no header, no side
+          panel) instead of rendering a second player somewhere else: the player card stays at the
+          same place in the React tree, so a YouTube video keeps playing instead of reloading.
+        */}
+        <section
+          className={cn(
+            'relative flex items-center justify-center px-4 py-6 lg:min-h-0 lg:overflow-hidden',
+            lyricsFocus && 'fixed inset-0 z-[150] flex-col items-stretch justify-start gap-6 overflow-y-auto bg-[#0a0a0b] p-5 lg:flex-row lg:items-center lg:justify-center lg:gap-14 lg:overflow-hidden lg:p-10',
+          )}
+        >
+          {lyricsFocus && <Backdrop cover={song?.coverSrc} />}
+          <div className={cn('relative z-10 w-full', lyricsFocus && 'mx-auto max-w-sm shrink-0 lg:mx-0 lg:w-auto lg:max-w-none')}>
+            <NowPlaying song={song} isPlaying={isPlaying} role={role} onReact={sendReaction} compact={lyricsFocus} />
+          </div>
+          {lyricsFocus && (
+            <>
+              <LyricsView slug={song?.slug} lyrics={lyrics} variant="stage" canSeek={role === 'host'} className="relative z-10 h-[26rem] w-full lg:h-full lg:max-w-3xl lg:flex-1" />
+              <button
+                type="button"
+                onClick={() => setLyricsFocus(false)}
+                className="absolute right-4 top-4 z-20 inline-flex h-10 items-center gap-2 rounded-full border border-white/25 bg-black/40 px-4 text-xs font-semibold uppercase tracking-wider text-white/85 backdrop-blur-md transition-colors hover:border-juow-accent hover:text-juow-accent"
+              >
+                <Minimize2 className="size-4" /> Exit
+              </button>
+            </>
           )}
 
           {ended && (
