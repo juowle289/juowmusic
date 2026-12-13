@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { loadYouTubeIframeApi, YT_PLAYER_ERRORS } from '@/lib/integrations/youtube';
-import { fetchLyrics, findActiveLine } from '@/lib/integrations/lrclib';
 import { ytBridge } from '@/lib/ytBridge';
-import { cn } from '@/lib/utils';
 
 // IFrame Player API states
 const ENDED = 0;
@@ -13,7 +11,7 @@ const PAUSED = 2;
 
 /**
  * The room's stage for a YouTube song: YouTube's own player, visible and unobscured
- * (the API terms forbid hiding it), plus a karaoke strip underneath. It is a view
+ * (the API terms forbid hiding it). It is a view
  * onto the shared player store, exactly like the <audio> engine is for MP3 songs:
  *   store.isPlaying / volume  -> play, pause, volume
  *   ytBridge.seek             -> seekTo (host scrub, guest drift correction)
@@ -188,45 +186,6 @@ export default function PartyYouTube({ song, isHost }) {
           </div>
         )}
       </div>
-      <KaraokeStrip song={song} />
-    </div>
-  );
-}
-
-/** Three lines of synced lyrics (LRCLIB) that follow the room's playhead. Fixed height, so a
- * song with no lyrics does not make the stage jump. */
-function KaraokeStrip({ song }) {
-  const time = usePlayerStore((s) => s.currentTime);
-  const [state, setState] = useState({ key: null, lines: [] });
-  const key = song.videoId;
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchLyrics({ title: song.songTitle, artist: song.artistName, durationSec: song.durationSec })
-      .then((data) => !cancelled && setState({ key, lines: data.found ? (data.lines ?? []) : [] }))
-      .catch(() => !cancelled && setState({ key, lines: [] }));
-    return () => {
-      cancelled = true;
-    };
-  }, [key, song.songTitle, song.artistName, song.durationSec]);
-
-  const lines = state.key === key ? state.lines : [];
-  const active = useMemo(() => (lines.length ? findActiveLine(lines, time) : -1), [lines, time]);
-  const row = (i, tone) => (
-    <p className={cn('truncate px-2 text-center transition-all duration-300', tone)}>{lines[i]?.text || (lines[i] ? '♪' : '\u00a0')}</p>
-  );
-
-  return (
-    <div className="mt-3 h-[4.25rem] overflow-hidden text-sm leading-snug" aria-live="off">
-      {lines.length === 0 ? (
-        <p className="pt-5 text-center text-xs text-white/35">{state.key === key ? 'No synced lyrics for this video' : 'Looking for lyrics…'}</p>
-      ) : (
-        <>
-          {row(active - 1, 'text-white/35')}
-          {row(active, 'text-lg font-semibold text-juow-accent')}
-          {row(active + 1, 'text-white/50')}
-        </>
-      )}
     </div>
   );
 }

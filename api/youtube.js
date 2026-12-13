@@ -150,8 +150,10 @@ export default async function handler(request, response) {
         entry = { title, total, videos };
         playlistCache.set(id, entry);
       }
+      const isAlbum = id.startsWith('OLAK5uy_');
       return send(response, 200, {
-        title: entry.title,
+        kind: isAlbum ? 'album' : 'playlist',
+        title: isAlbum ? entry.title.replace(/^album\s*[-–:]\s*/i, '') : entry.title,
         total: entry.total,
         truncated: entry.total > entry.videos.length,
         items: entry.videos.map((v) => withPlayable(v, country)),

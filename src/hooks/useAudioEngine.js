@@ -38,6 +38,7 @@ export default function useAudioEngine({
   onAutoAdvance,
   onPlaybackError,
   onPlaybackStarted,
+  onContextStalled,
 }) {
   const audioARef = useRef(null);
   const audioBRef = useRef(null);
@@ -63,6 +64,7 @@ export default function useAudioEngine({
     onAutoAdvance,
     onPlaybackError,
     onPlaybackStarted,
+    onContextStalled,
   });
 
   useEffect(() => {
@@ -82,6 +84,7 @@ export default function useAudioEngine({
       onAutoAdvance,
       onPlaybackError,
       onPlaybackStarted,
+      onContextStalled,
     };
   });
 
@@ -114,6 +117,12 @@ export default function useAudioEngine({
     playbackGain.connect(masterGain);
     masterGain.connect(analyser);
     analyser.connect(ctx.destination);
+    // iOS "interrupts" a Web Audio context when another page audio source (a YouTube iframe, a call)
+    // takes the audio session. A media element routed through it then plays into silence until the
+    // context is resumed - which needs a tap. Surface that instead of staying mute.
+    ctx.onstatechange = () => {
+      if (ctx.state === "interrupted") callbacksRef.current.onContextStalled?.();
+    };
     ctxRef.current = ctx;
     playbackGainRef.current = playbackGain;
     masterGainRef.current = masterGain;
@@ -314,12 +323,24 @@ export default function useAudioEngine({
         pauseTimerRef.current = null;
       }
       ensureContext();
-      ctxRef.current?.resume?.();
+      const ctx = ctxRef.current;
+      ctx?.resume?.()?.catch?.(() => {});
       rampPlaybackGain(1);
       const audio = audioRefs[activeKeyRef.current].current;
       // `err` tells a browser autoplay block (NotAllowedError: nobody has clicked
       // the page yet) apart from a harmless interruption (play() cut short by pause()).
-      audio?.play().then(() => callbacksRef.current.onPlaybackStarted?.()).catch((err) => callbacksRef.current.onPlaybackError(err));
+      audio
+        ?.play()
+        .then(() => {
+          callbacksRef.current.onPlaybackStarted?.();
+          // The element is "playing" but, if the context never got running, nothing is audible.
+          if (ctx && ctx.state !== "running") {
+            setTimeout(() => {
+              if (ctx.state !== "running") callbacksRef.current.onContextStalled?.();
+            }, 500);
+          }
+        })
+        .catch((err) => callbacksRef.current.onPlaybackError(err));
     },
 
     /** Call from a click/tap handler. Browsers refuse to start audio until the

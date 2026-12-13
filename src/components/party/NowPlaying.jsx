@@ -50,7 +50,7 @@ const ghostBtn = 'grid size-11 place-items-center rounded-full text-white/85 tra
  * repeat-this-song. Guests get a read-only progress bar. Reactions live behind a
  * small toggle so they never take up room.
  */
-export default function NowPlaying({ song, isPlaying, role, onReact }) {
+export default function NowPlaying({ song, isPlaying, role, onReact, compact = false }) {
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
   const volume = usePlayerStore((s) => s.volume);
@@ -103,15 +103,15 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col items-center text-center">
+    <div className={cn('mx-auto flex w-full flex-col items-center text-center', compact ? 'max-w-sm' : 'max-w-xl')}>
       {isYouTube ? (
         // The video is shown as it is - unobscured and uncropped, never as a backdrop.
-        <div className="w-full max-w-md shrink-0 lg:w-[clamp(22.5rem,calc((100svh-29rem)*1.7778),40rem)] lg:max-w-none">
+        <div className={cn('w-full shrink-0', compact ? 'max-w-sm lg:w-[22.5rem]' : 'max-w-md lg:w-[clamp(22.5rem,calc((100svh-25rem)*1.7778),40rem)] lg:max-w-none')}>
           <PartyYouTube song={song} isHost={isHost} />
         </div>
       ) : (
       /* Cover: width follows the window height on desktop so everything below it still fits. */
-      <div className="relative aspect-square w-[min(18rem,62vw)] shrink-0 lg:w-[clamp(9rem,calc(100svh-25rem),26rem)]">
+      <div className={cn('relative aspect-square shrink-0', compact ? 'w-[min(14rem,52vw)] lg:w-[clamp(8rem,calc(100svh-27rem),15rem)]' : 'w-[min(18rem,62vw)] lg:w-[clamp(9rem,calc(100svh-25rem),26rem)]')}>
         <AnimatePresence mode="wait" initial={false}>
           {song ? (
             <motion.img
@@ -139,7 +139,7 @@ export default function NowPlaying({ song, isPlaying, role, onReact }) {
       <div className="mt-5 w-full lg:mt-6">
         {song ? (
           <>
-            <h2 className="font-[family-name:var(--font-anton)] text-3xl leading-[0.95] sm:text-4xl lg:text-[clamp(1.75rem,4.4vh,3rem)]">{song.songTitle}</h2>
+            <h2 className={cn('font-[family-name:var(--font-anton)] leading-[0.95]', compact ? 'text-2xl lg:text-[clamp(1.4rem,3.4vh,2rem)]' : 'text-3xl sm:text-4xl lg:text-[clamp(1.75rem,4.4vh,3rem)]')}>{song.songTitle}</h2>
             <p className="mt-2 text-base text-white/65">{song.artistName}</p>
           </>
         ) : (

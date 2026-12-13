@@ -655,3 +655,13 @@ html.glass .themed [class*="bg-page-fg/"] {
     opacity: 0.9;
   }
 }
+
+/* /import: indeterminate bar while a playlist is being read. */
+@keyframes import-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
