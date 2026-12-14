@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FOCUS_SEARCH_EVENT } from '@/lib/shortcuts';
 import { useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'motion/react';
 import { Eye, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/components/ThemeProvider';

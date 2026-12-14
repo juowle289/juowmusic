@@ -629,7 +629,9 @@ html.glass .themed {
   --page: transparent;
   background: transparent;
 }
-html.glass .themed [class*="bg-page-fg/"] {
+/* Only elements that really HAVE such a background: a class like "hover:bg-page-fg/5" contains the
+   same text but is just a hover state, and used to make every inactive tab look selected. */
+html.glass .themed :is([class^="bg-page-fg/"], [class*=" bg-page-fg/"]) {
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
   backdrop-filter: blur(16px) saturate(1.25);
 }

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AlertTriangle, Check, ListPlus, Loader2, Play, Plus, Search } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { AlertTriangle, Check, ClipboardPaste, ListPlus, Loader2, Play, Plus } from 'lucide-react';
 import { cleanTrackTitle, explainUnsupportedYouTubeLink, fetchYouTubePlaylist, fetchYouTubeVideo, parseYouTubeInput, parseYouTubePlaylist } from '@/lib/integrations/youtube';
 import { fetchLyrics } from '@/lib/integrations/lrclib';
 import { importFromYouTube } from '@/lib/integrations/adapter';
@@ -27,6 +27,7 @@ export default function YouTubeImportCard({ onPlay }) {
   const addMany = useImportsStore((s) => s.addMany);
   const [playlist, setPlaylist] = useState(null); // { title, total, truncated, items, picked:Set }
   const [savedCount, setSavedCount] = useState(0);
+  const inputRef = useRef(null);
   const [loadingKind, setLoadingKind] = useState(''); // 'album' | 'playlist' while one is being read
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -84,15 +85,16 @@ export default function YouTubeImportCard({ onPlay }) {
     setSavedCount(chosen.length);
   };
 
-  const lookUp = async (e) => {
-    e.preventDefault();
+  const lookUp = async (e, override) => {
+    e?.preventDefault();
+    const raw = override ?? input;
     setError('');
     setVideo(null);
     setPlaylist(null);
-    const parsed = parseYouTubeInput(input);
-    const listId = parseYouTubePlaylist(input);
+    const parsed = parseYouTubeInput(raw);
+    const listId = parseYouTubePlaylist(raw);
     if (!parsed && listId) return loadPlaylist(listId);
-    const unsupported = explainUnsupportedYouTubeLink(input);
+    const unsupported = explainUnsupportedYouTubeLink(raw);
     if (unsupported) {
       setError(unsupported);
       return;
@@ -117,6 +119,25 @@ export default function YouTubeImportCard({ onPlay }) {
     }
   };
 
+  /** One click: read the clipboard, put it in the box and look it up. */
+  const pasteAndLookUp = async () => {
+    setError('');
+    let text = '';
+    try {
+      text = (await navigator.clipboard.readText()).trim();
+    } catch {
+      setError('The browser did not let this page read the clipboard. Click the box, press Ctrl+V, then Enter.');
+      inputRef.current?.focus();
+      return;
+    }
+    if (!text) {
+      setError('The clipboard is empty - copy a YouTube link first.');
+      return;
+    }
+    setInput(text);
+    await lookUp(null, text);
+  };
+
   const item = video ? importFromYouTube(video, { title: title.trim() || video.title, artist: artist.trim(), start }) : null;
   const saved = item && items.some((i) => i.id === item.id);
   const [chipText, chipTone] = LYRICS_CHIP[lyrics];
@@ -127,9 +148,9 @@ export default function YouTubeImportCard({ onPlay }) {
       <p className="mt-1 text-sm text-juow-soft/55">Paste a video, a public playlist, or a YouTube Music album / playlist. Title, cover and length come from YouTube; lyrics from LRCLIB. A <code className="rounded bg-page-fg/10 px-1">?t=90</code> start time in a video link is kept.</p>
 
       <form onSubmit={lookUp} className="mt-4 flex gap-2">
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="YouTube / YouTube Music: video, album or playlist link" aria-label="YouTube link" className={field} />
-        <button type="submit" disabled={busy || !input.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[4px] bg-juow-accent px-4 text-xs font-semibold uppercase tracking-wider text-black disabled:opacity-40">
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Look up
+        <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} placeholder="YouTube / YouTube Music: video, album or playlist link" aria-label="YouTube link" className={field} />
+        <button type="button" onClick={pasteAndLookUp} disabled={busy} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[4px] bg-juow-accent px-4 text-xs font-semibold uppercase tracking-wider text-black transition-colors hover:bg-juow-accent/85 disabled:opacity-40">
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <ClipboardPaste className="size-4" />} Paste and look up
         </button>
       </form>
       {parseYouTubeInput(input) && parseYouTubePlaylist(input) && (

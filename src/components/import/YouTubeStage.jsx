@@ -21,7 +21,9 @@ const readOffset = (id) => {
  * Player errors 100 / 101 / 150 (removed, or the owner blocked embedding) are
  * reported and `onRematch` lets the parent look for another upload.
  */
-export default function YouTubeStage({ item, onClose, onRematch }) {
+export default function YouTubeStage({ item, onClose, onRematch, onEnded }) {
+  const onEndedRef = useRef(onEnded);
+  onEndedRef.current = onEnded;
   const hostRef = useRef(null);
   const playerRef = useRef(null);
   const listRef = useRef(null);
@@ -54,6 +56,9 @@ export default function YouTubeStage({ item, onClose, onRematch }) {
             onReady: (e) => {
               setLoadingPlayer(false);
               setVideoDuration(e.target.getDuration() || item.durationSec || 0);
+            },
+            onStateChange: (e) => {
+              if (e.data === 0) onEndedRef.current?.(); // 0 = ended
             },
             onError: (e) => {
               const [message, canRematch] = YT_PLAYER_ERRORS[e.data] ?? ['The video could not be played.', true];

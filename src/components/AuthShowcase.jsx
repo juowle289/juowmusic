@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { playableTracks } from "@/data/playableTracks";
 import { ARTISTS_BY_SLUG } from "@/data/artists";
 import { handleImageError } from "@/lib/imageFallback";

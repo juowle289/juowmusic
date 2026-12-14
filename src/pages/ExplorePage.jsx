@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowUpRight, Globe2, Loader2, Pause, Play, Radio, Search, Users, X } from 'lucide-react';
 import CountryGlobe from '@/components/CountryGlobe';
 import SiteFooter from '@/components/SiteFooter';
 import HomeInsights from '@/components/HomeInsights';
 import Select from '@/components/admin/Select';
+import AddToCollection from '@/components/collections/AddToCollection';
 import { playableTracks } from '@/data/playableTracks';
 import { ARTISTS_BY_SLUG } from '@/data/artists';
 import { ALL_ARTISTS } from '@/data/recommendedArtists';
@@ -85,6 +86,11 @@ function SongCard({ song, countryName, playing, current, onPlay }) {
           <span className="pointer-events-none absolute left-2 top-2 rounded-[2px] bg-black/70 px-1.5 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider text-white backdrop-blur-sm">
             {countryName}
           </span>
+        )}
+        {song.audioSrc && (
+          <div className="absolute right-2 top-2 opacity-0 transition-opacity duration-200 focus-within:opacity-100 group-hover:opacity-100">
+            <AddToCollection songs={[song]} buttonClassName="bg-black/65 text-white backdrop-blur-sm hover:bg-black/80" />
+          </div>
         )}
         <button
           type="button"

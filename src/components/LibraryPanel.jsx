@@ -9,6 +9,7 @@ import { useLikesStore } from '@/stores/useLikesStore';
 import { useFollowStore } from '@/stores/useFollowStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import LikeButton from '@/components/LikeButton';
+import CollectionsSection from '@/components/collections/CollectionsSection';
 
 const SONGS_PER_PAGE = 8;
 const ARTISTS_PER_PAGE = 8;
@@ -79,6 +80,8 @@ export default function LibraryPanel() {
 
   return (
     <div className="space-y-10">
+      <CollectionsSection />
+
       <section>
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 font-[family-name:var(--font-anton)] text-2xl">

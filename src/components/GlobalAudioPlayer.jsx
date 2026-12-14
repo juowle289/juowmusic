@@ -3,7 +3,7 @@ import { ytBridge } from "@/lib/ytBridge";
 import { isYouTubeSong } from "@/lib/partySong";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { Play, Pause, SkipBack, SkipForward, Expand, Shrink, ListMusic, Blend, Users, X, ChevronRight } from "lucide-react";
 import VinylDisc from "@/components/VinylDisc";
 import Waveform from "@/components/Waveform";

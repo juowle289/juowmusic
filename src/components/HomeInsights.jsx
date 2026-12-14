@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import { BarChart3, Disc3, Eye, Globe2, Mic2 } from 'lucide-react';
 import { songs as staticSongs } from '@/data/songs';
 import { ARTISTS_BY_SLUG } from '@/data/artists';

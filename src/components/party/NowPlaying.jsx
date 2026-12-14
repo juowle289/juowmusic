@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, Radio, Repeat1, SkipBack, SkipForward, Smile, Volume2, VolumeX } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect } from 'react';
+import { Pause, Play, Radio, Repeat1, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getCatalog, shuffled } from '@/lib/trackCatalog';
-import { REACTIONS } from '@/lib/partyEmojis';
 import { handleImageError } from '@/lib/imageFallback';
 import PartyYouTube from '@/components/party/PartyYouTube';
 import { isYouTubeSong } from '@/lib/partySong';
@@ -58,7 +57,7 @@ const ghostBtn = 'grid size-11 place-items-center rounded-full text-white/85 tra
  * YouTube iframe inside it is never torn down (and the video never restarts) when the layout
  * changes - only the classes change.
  */
-export default function NowPlaying({ song, isPlaying, role, onReact, compact = false }) {
+export default function NowPlaying({ song, isPlaying, role, compact = false }) {
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
   const volume = usePlayerStore((s) => s.volume);
@@ -66,36 +65,11 @@ export default function NowPlaying({ song, isPlaying, role, onReact, compact = f
   const store = usePlayerStore;
   const isHost = role === 'host';
   const isYouTube = isYouTubeSong(song);
-  const [reactOpen, setReactOpen] = useState(false);
-  const [cooling, setCooling] = useState(false);
-  const reactRef = useRef(null);
 
   // Repeat applies to the song it was switched on for.
   useEffect(() => {
     store.getState().setRepeatOne(false);
   }, [song?.slug, store]);
-
-  useEffect(() => {
-    if (!reactOpen) return undefined;
-    const onDown = (e) => !reactRef.current?.contains(e.target) && setReactOpen(false);
-    const onKey = (e) => e.key === 'Escape' && setReactOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('touchstart', onDown, { passive: true });
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('touchstart', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [reactOpen]);
-
-  const react = (emoji) => {
-    const sent = onReact(emoji);
-    if (sent === false) {
-      setCooling(true); // flood guard said "too fast": dim the picker for a moment
-      setTimeout(() => setCooling(false), 1200);
-    }
-  };
 
   // "Previous" restarts the song after 3 s (the store only resets its own clock; a YouTube
   // video needs the explicit seek).
@@ -197,33 +171,6 @@ export default function NowPlaying({ song, isPlaying, role, onReact, compact = f
             </button>
           )}
 
-          <div ref={reactRef} className="relative">
-            <button type="button" onClick={() => setReactOpen((o) => !o)} aria-expanded={reactOpen} aria-label="Send a reaction" title="Reactions" className={cn(ghostBtn, reactOpen && 'bg-white/15 text-white')}>
-              <Smile className="size-5" />
-            </button>
-            <AnimatePresence>
-              {reactOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 6 }}
-                  transition={{ duration: 0.14 }}
-                  role="group"
-                  aria-label="Reactions"
-                  className={cn(
-                    'absolute bottom-[calc(100%+0.5rem)] left-0 z-30 flex gap-0.5 rounded-full border border-white/20 bg-[#0b0b0c]/95 p-1.5 shadow-2xl backdrop-blur-md transition-opacity',
-                    cooling && 'opacity-50',
-                  )}
-                >
-                  {REACTIONS.map((emoji) => (
-                    <button key={emoji} type="button" onClick={() => react(emoji)} aria-label={`React ${emoji}`} className="group grid size-10 place-items-center rounded-full text-xl hover:bg-white/10 active:bg-white/20">
-                      <span className="transition-transform duration-150 group-hover:scale-125 group-active:scale-90">{emoji}</span>
-                    </button>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
         </div>
 
         {isHost ? (
@@ -249,21 +196,11 @@ export default function NowPlaying({ song, isPlaying, role, onReact, compact = f
           </p>
         )}
 
-        <label className="flex items-center justify-end gap-2 text-white/60">
-          <button type="button" onClick={() => store.getState().setVolume(volume > 0 ? 0 : 0.85)} aria-label={volume > 0 ? 'Mute' : 'Unmute'} className="grid size-9 place-items-center hover:text-white">
-            {volume > 0 ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+        <div className="flex items-center justify-end text-white/60">
+          <button type="button" onClick={() => store.getState().setVolume(volume > 0 ? 0 : 0.85)} aria-label={volume > 0 ? 'Mute' : 'Unmute'} title={volume > 0 ? 'Mute' : 'Unmute'} className={ghostBtn}>
+            {volume > 0 ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
           </button>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={volume}
-            onChange={(e) => store.getState().setVolume(Number(e.target.value))}
-            aria-label="Your volume"
-            className="hidden h-1 w-14 cursor-pointer accent-white sm:block"
-          />
-        </label>
+        </div>
       </div>
     </div>
   );

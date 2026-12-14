@@ -1,0 +1,150 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { Check, ListMusic, ListPlus, Plus } from 'lucide-react';
+import { useCollectionsStore } from '@/lib/collectionsStore';
+import { cn } from '@/lib/utils';
+
+/**
+ * "Add to collection" popover for one or several songs. Lists the person's collections (a tick shows
+ * which already hold the songs) and lets them start a new one on the spot. Rendered in a portal and
+ * placed from the button's position, so a table's scroll area can never clip it.
+ *
+ *   <AddToCollection songs={[track]} />                       // icon button
+ *   <AddToCollection songs={selected} label="Add to collection" className="..." />
+ */
+export default function AddToCollection({ songs, label, className, buttonClassName }) {
+  const collections = useCollectionsStore((s) => s.collections);
+  const addSongs = useCollectionsStore((s) => s.addSongs);
+  const createCollection = useCollectionsStore((s) => s.create);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [pos, setPos] = useState(null);
+  const btnRef = useRef(null);
+  const popRef = useRef(null);
+
+  useLayoutEffect(() => {
+    if (!open || !btnRef.current) return;
+    const r = btnRef.current.getBoundingClientRect();
+    const width = 272;
+    const left = Math.min(Math.max(8, r.right - width), window.innerWidth - width - 8);
+    const up = window.innerHeight - r.bottom < 340 && r.top > 340;
+    setPos({ left, top: up ? undefined : r.bottom + 8, bottom: up ? window.innerHeight - r.top + 8 : undefined });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => {
+      if (btnRef.current?.contains(e.target) || popRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    const onKey = (e) => e.key === 'Escape' && setOpen(false);
+    const onScroll = (e) => !popRef.current?.contains(e.target) && setOpen(false);
+    document.addEventListener('mousedown', close);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open]);
+
+  const finish = (text) => {
+    setNote(text);
+    setTimeout(() => {
+      setOpen(false);
+      setNote('');
+      setName('');
+    }, 900);
+  };
+  const addTo = (c) => {
+    const added = addSongs(c.id, songs);
+    finish(added > 0 ? `Added ${added} to “${c.name}”` : 'Already in that collection');
+  };
+  const createNew = (e) => {
+    e.preventDefault();
+    const id = createCollection(name, songs);
+    finish(id ? `Created “${name.trim() || 'Untitled collection'}”` : 'You have reached the collection limit');
+  };
+
+  const disabled = !songs || songs.length === 0;
+
+  return (
+    <div className={cn('relative inline-block', className)}>
+      <button
+        ref={btnRef}
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={label ?? 'Add to collection'}
+        title="Add to collection"
+        className={cn(
+          label
+            ? 'inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40'
+            : 'grid size-8 place-items-center rounded-[4px] text-muted-foreground transition-colors hover:text-juow-accent disabled:opacity-40',
+          buttonClassName,
+        )}
+      >
+        <ListPlus className="size-4" />
+        {label}
+      </button>
+
+      {createPortal(
+        <AnimatePresence>
+          {open && pos && (
+            <motion.div
+              ref={popRef}
+              role="dialog"
+              aria-label="Add to collection"
+              initial={{ opacity: 0, y: 8, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+              style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: 272 }}
+              className="fixed z-[400] rounded-[4px] border border-border bg-popover p-2 text-popover-foreground shadow-2xl"
+            >
+              {note ? (
+                <p className="flex items-center gap-2 px-2 py-4 text-sm">
+                  <Check className="size-4 text-emerald-500" /> {note}
+                </p>
+              ) : (
+                <>
+                  <p className="px-2 pb-1.5 pt-1 text-[0.65rem] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+                    Add {songs.length} song{songs.length === 1 ? '' : 's'} to…
+                  </p>
+                  <ul className="max-h-52 overflow-y-auto">
+                    {collections.length === 0 && <li className="px-2 py-2 text-xs text-muted-foreground">No collections yet - create the first one below.</li>}
+                    {collections.map((c) => {
+                      const has = songs.every((s) => c.items.some((i) => i.slug === s.slug));
+                      return (
+                        <li key={c.id}>
+                          <button type="button" onClick={() => addTo(c)} className="flex w-full items-center gap-2.5 rounded-[3px] px-2 py-2 text-left text-sm hover:bg-juow-accent/15">
+                            <ListMusic className="size-4 shrink-0 text-muted-foreground" />
+                            <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                            <span className="font-mono text-[0.68rem] text-muted-foreground">{c.items.length}</span>
+                            {has && <Check className="size-3.5 text-emerald-500" />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <form onSubmit={createNew} className="mt-1 flex gap-1.5 border-t border-border pt-2">
+                    <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="New collection" aria-label="New collection name" className="h-8 min-w-0 flex-1 rounded-[3px] border border-input bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground focus:border-juow-accent" />
+                    <button type="submit" className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[3px] bg-juow-accent px-2.5 text-xs font-semibold text-black hover:bg-juow-accent/85">
+                      <Plus className="size-3.5" /> Create
+                    </button>
+                  </form>
+                </>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </div>
+  );
+}

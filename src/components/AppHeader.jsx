@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { Droplet, Keyboard, LogOut, Menu, Moon, Settings, Sun, User, X } from "lucide-react";
 import { SHOW_SHORTCUTS_EVENT } from "@/lib/shortcuts";
 import SearchBox from "@/components/SearchBox";

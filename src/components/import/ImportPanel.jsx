@@ -27,6 +27,12 @@ export default function ImportPanel() {
   const [spotifyKey, setSpotifyKey] = useState(0);
   const [spotifyNotice, setSpotifyNotice] = useState('');
   const handledOAuth = useRef(false);
+  const stageRef = useRef(null);
+
+  // Pressing play far down My imports brings the player into view.
+  useEffect(() => {
+    if (stage) stageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [stage?.id, stage?.videoId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setUser(user?.uid ?? null);
@@ -64,7 +70,7 @@ export default function ImportPanel() {
       </p>
 
       {stage && (
-        <div className="mt-8">
+        <div ref={stageRef} className="mt-8 scroll-mt-24">
           <YouTubeStage key={`${stage.id}-${stage.videoId}`} item={stage} onClose={() => setStage(null)} onRematch={rematch} />
         </div>
       )}

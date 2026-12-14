@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'motion/react';
 
 /** Full-bleed background: the current song's cover, enlarged, heavily blurred and
  * darkened so it tints the room without competing with the content. Cross-fades

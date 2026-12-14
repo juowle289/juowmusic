@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 /** Emoji that float up from the bottom of the screen when anyone in the room
  * reacts. Purely decorative (aria-hidden) and ignored with reduced motion. */
