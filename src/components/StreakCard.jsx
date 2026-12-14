@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import { Flame, Info } from 'lucide-react';
 import useCountUp from '@/hooks/useCountUp';
 import { cn } from '@/lib/utils';

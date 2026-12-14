@@ -1,18 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { Send, Smile } from 'lucide-react';
-import { CHAT_EMOJIS } from '@/lib/partyEmojis';
+import { CHAT_EMOJIS, REACTIONS } from '@/lib/partyEmojis';
 import { cn } from '@/lib/utils';
 
 /** Room chat. Fills its parent (the sidebar): messages scroll, the composer stays put. */
-export default function ChatPanel({ messages, onSend, selfName, needsNickname, nicknameInput, setNicknameInput, onSaveNickname }) {
+export default function ChatPanel({ messages, onSend, onReact, selfName, needsNickname, nicknameInput, setNicknameInput, onSaveNickname }) {
   const [text, setText] = useState('');
   const [picker, setPicker] = useState(false);
+  const [cooling, setCooling] = useState(false);
   const endRef = useRef(null);
   const inputRef = useRef(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
+
+  const react = (emoji) => {
+    if (onReact(emoji) === false) {
+      setCooling(true); // the flood guard said "too fast": dim the row for a moment
+      setTimeout(() => setCooling(false), 1200);
+    }
+  };
 
   const submit = (e) => {
     e.preventDefault();
@@ -39,6 +48,27 @@ export default function ChatPanel({ messages, onSend, selfName, needsNickname, n
       </div>
 
       <div className="border-t border-white/10 p-3">
+        {/* One-tap reactions: they float up on everyone's screen. The button itself never moves
+            (its hit area would flicker); only the emoji inside it springs. */}
+        <div className={cn('mb-2 flex items-center justify-between rounded-full border border-white/10 bg-black/25 px-1.5 py-1 transition-opacity', cooling && 'opacity-50')} role="group" aria-label="Reactions">
+          {REACTIONS.map((emoji) => (
+            <motion.button
+              key={emoji}
+              type="button"
+              onClick={() => react(emoji)}
+              aria-label={`React ${emoji}`}
+              initial="rest"
+              whileHover="hover"
+              whileTap="tap"
+              className="grid size-9 place-items-center rounded-full hover:bg-white/10"
+            >
+              <motion.span variants={{ rest: { scale: 1 }, hover: { scale: 1.3 }, tap: { scale: 0.8 } }} transition={{ type: 'spring', stiffness: 520, damping: 16 }} className="text-xl leading-none">
+                {emoji}
+              </motion.span>
+            </motion.button>
+          ))}
+        </div>
+
         {needsNickname ? (
           <div className="flex items-center gap-2">
             <input

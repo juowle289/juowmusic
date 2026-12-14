@@ -105,6 +105,15 @@ service cloud.firestore {
         request.resource.data.id == importId;
     }
 
+    // The account's collections (playlists built by hand): one document each, a list of small song records.
+    match /users/{uid}/collections/{collectionId} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid &&
+        request.resource.data.id == collectionId &&
+        request.resource.data.name is string && request.resource.data.name.size() <= 80 &&
+        request.resource.data.items is list && request.resource.data.items.size() <= 200;
+    }
+
     match /users/{uid}/activityLog/{logId} {
       allow read, create: if request.auth != null && request.auth.uid == uid;
     }
