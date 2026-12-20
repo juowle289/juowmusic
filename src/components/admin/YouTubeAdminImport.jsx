@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, ListPlus, Loader2, Search, X } from 'lucide-react';
 import { ARTISTS_BY_SLUG } from '@/data/artists';
-import { commitImport, readAdminIndex } from '@/lib/adminData';
+import { commitImport, readAdminIndex, rebuildPublicIndex } from '@/lib/adminData';
+import { usePublicSongsStore } from '@/lib/publicSongsCache';
+import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 import { planImport } from '@/lib/adminImport';
 import { slugify, STATIC_SONG_SLUGS } from '@/lib/slug';
 import {
@@ -59,7 +61,7 @@ export default function YouTubeAdminImport({ onClose, onImported }) {
   const [source, setSource] = useState(null); // { kind, title, total, truncated }
   const [rows, setRows] = useState([]);
   const [index, setIndex] = useState(null);
-  const [opts, setOpts] = useState({ lyrics: true, cover: true, createArtists: true });
+  const [opts, setOpts] = useState({ lyrics: true, cover: true, createArtists: true, publish: true });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [progress, setProgress] = useState('');
@@ -177,7 +179,7 @@ export default function YouTubeAdminImport({ onClose, onImported }) {
           const slug = slugify(name);
           if (!slug) return;
           byName.set(n, slug);
-          if (!knownSlugs.has(slug)) newArtists.push({ slug, displayName: name, status: 'draft' });
+          if (!knownSlugs.has(slug)) newArtists.push({ slug, displayName: name, status: opts.publish ? 'published' : 'draft' });
         });
       }
       const artistSummary = { created: 0, errors: [] };
@@ -188,7 +190,7 @@ export default function YouTubeAdminImport({ onClose, onImported }) {
           artists: known,
           countries: [],
           onConflict: 'skip',
-          forceDraft: true,
+          forceDraft: !opts.publish,
         });
         artistPlan.filter((p) => p.action === 'error').forEach((p) => artistSummary.errors.push(`${p.title}: ${p.errors.join(' ')}`));
         artistSummary.created = (await commitImport('artists', artistPlan)).created;
@@ -203,17 +205,29 @@ export default function YouTubeAdminImport({ onClose, onImported }) {
           songTitle: r.title.trim(),
           artistName: r.artist.trim(),
           artistSlug: byName.get(norm(mainArtist(r.artist))) ?? '',
-          status: 'draft',
+          status: opts.publish ? 'published' : 'draft',
           releaseDate: (r.publishedAt || '').slice(0, 10),
           ...(opts.cover && r.thumb ? { coverSrc: r.thumb } : {}),
           ...lyr,
         };
       });
       const allArtists = [...known, ...newArtists.map((a) => ({ slug: a.slug, name: a.displayName }))];
-      const songPlan = planImport('songs', songRows, { existing: songSlugs, artists: allArtists, countries: [], onConflict: 'skip', forceDraft: true });
+      const songPlan = planImport('songs', songRows, { existing: songSlugs, artists: allArtists, countries: [], onConflict: 'skip', forceDraft: !opts.publish });
       const committed = await commitImport('songs', songPlan);
+      // commitImport() fires one background index rebuild per call (artists, then songs). Two
+      // overlapping rebuilds can finish out of order and leave a stale index without the new
+      // songs - the header search reads that index. One last awaited rebuild settles it.
+      if (opts.publish && (committed.created > 0 || artistSummary.created > 0)) {
+        try {
+          await rebuildPublicIndex();
+          await Promise.all([usePublicSongsStore.getState().refresh(), usePublicArtistsStore.getState().refresh()]);
+        } catch (err) {
+          artistSummary.errors.push(`Search index rebuild failed (${err.message || err}) - use "Rebuild" on the dashboard.`);
+        }
+      }
       setResult({
         songs: committed.created,
+        published: opts.publish,
         artists: artistSummary.created,
         withLyrics: songRows.filter((r) => r.lyrics).length,
         synced: songRows.filter((r) => r.lineTimestamps).length,
@@ -221,7 +235,7 @@ export default function YouTubeAdminImport({ onClose, onImported }) {
       });
       onImported?.();
     } catch (err) {
-      setError(err.message || 'Something went wrong while creating the drafts.');
+      setError(err.message || 'Something went wrong while creating the songs.');
     } finally {
       setProgress('');
     }
@@ -240,8 +254,8 @@ export default function YouTubeAdminImport({ onClose, onImported }) {
         </div>
 
         <p className="mb-4 rounded-[3px] border border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-          Paste a video, a playlist or an <strong>album</strong> (YouTube Music: Share, then paste the link with <code>list=OLAK5uy…</code>). This creates <strong>draft</strong> artists and songs with the cover link, release date
-          and LRCLIB lyrics. <strong>No audio is copied</strong> - afterwards open each draft and upload its MP3 before publishing.
+          Paste a video, a playlist or an <strong>album</strong> (YouTube Music: Share, then paste the link with <code>list=OLAK5uy…</code>). This creates artists and songs with the cover link, release date
+          and LRCLIB lyrics - <strong>published</strong> (searchable at once) unless you untick &quot;Publish immediately&quot;. <strong>No audio is copied</strong> - open each song afterwards and upload its MP3.
         </p>
 
         <form
@@ -308,11 +322,12 @@ export default function YouTubeAdminImport({ onClose, onImported }) {
               <Pagination page={page} pageCount={Math.max(1, Math.ceil(rows.length / pageSize))} onChange={setPage} pageSize={pageSize} total={rows.length} onPageSize={(n) => { setPageSize(n); setPage(1); }} pageSizes={[10, 25, 50]} />
             </div>
 
-            <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {[
                 ['lyrics', 'Fetch lyrics from LRCLIB (timed when available)'],
                 ['cover', 'Use the YouTube thumbnail as the cover link'],
                 ['createArtists', 'Create artists that do not exist yet'],
+                ['publish', 'Publish immediately (drafts are hidden from the public site and search)'],
               ].map(([key, label]) => (
                 <label key={key} className="flex cursor-pointer items-center gap-2 text-sm">
                   <AdminCheckbox checked={opts[key]} onChange={(e) => setOpts((o) => ({ ...o, [key]: e.target.checked }))} label={label} />
@@ -328,7 +343,7 @@ export default function YouTubeAdminImport({ onClose, onImported }) {
             <div className="mt-4 flex items-center gap-3">
               <button type="button" onClick={create} disabled={pickedCount === 0 || Boolean(progress)} className="inline-flex h-10 items-center gap-2 rounded-[3px] bg-juow-accent px-5 text-xs font-semibold uppercase tracking-wider text-black hover:bg-juow-accent/85 disabled:opacity-40">
                 {progress ? <Loader2 className="size-4 animate-spin" /> : null}
-                {progress || `Create ${pickedCount} draft${pickedCount === 1 ? '' : 's'}`}
+                {progress || `Create ${pickedCount} ${opts.publish ? 'song' : 'draft'}${pickedCount === 1 ? '' : 's'}`}
               </button>
               {pickedCount === 0 && !progress && <span className="text-xs text-muted-foreground">Nothing selected (songs that already exist are skipped).</span>}
             </div>
@@ -338,10 +353,10 @@ export default function YouTubeAdminImport({ onClose, onImported }) {
         {result && (
           <div className="mt-5 rounded-[3px] border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
             <p className="flex items-center gap-2 font-semibold text-foreground">
-              <CheckCircle2 className="size-4 text-emerald-500" /> Created {result.songs} draft song{result.songs === 1 ? '' : 's'} and {result.artists} artist{result.artists === 1 ? '' : 's'}.
+              <CheckCircle2 className="size-4 text-emerald-500" /> Created {result.songs} {result.published ? 'published' : 'draft'} song{result.songs === 1 ? '' : 's'} and {result.artists} artist{result.artists === 1 ? '' : 's'}.
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {result.withLyrics} with lyrics ({result.synced} timed line by line). Next: open each draft in Songs, upload its MP3, check the lyrics, then publish.
+              {result.withLyrics} with lyrics ({result.synced} timed line by line). Next: open each song in Songs, upload its MP3 and check the lyrics{result.published ? '' : ', then publish'}.
             </p>
             {result.problems.length > 0 && (
               <ul className="mt-2 list-disc pl-5 text-xs text-destructive">

@@ -12,6 +12,7 @@ import Field from '@/components/admin/Field';
 import FileUploadField from '@/components/admin/FileUploadField';
 import QaListField from '@/components/admin/QaListField';
 import GenreSelect from '@/components/admin/GenreSelect';
+import { SongAutofill } from '@/components/admin/MetadataAutofill';
 import { cn } from '@/lib/utils';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 import useUnsavedChanges from '@/hooks/useUnsavedChanges';
@@ -401,6 +402,7 @@ function SongFormInner({ id }) {
           <Field label="Producer(s)">
             <Input value={form.producers} onChange={(e) => set('producers', e.target.value)} placeholder="Illangelo, DaHeala" />
           </Field>
+          <SongAutofill title={form.songTitle} artist={form.artistName} form={form} onApply={(patch) => setForm((f) => ({ ...f, ...patch }))} />
           <Field label="Short description" hint="Shown in the song header and the About section. One paragraph per line.">
             <Textarea value={form.description} onChange={(e) => set('description', e.target.value)} rows={4} />
           </Field>

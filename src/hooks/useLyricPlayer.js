@@ -11,14 +11,16 @@ export default function useLyricPlayer(song) {
   const setPlaylist = usePlayerStore((state) => state.setPlaylist);
 
   useEffect(() => {
-    if (!song?.audioSrc) return;
+    // A song with no MP3 yet is loaded too: the player shows it with a "no audio" notice
+    // instead of a seek bar (see GlobalAudioPlayer).
+    if (!song?.slug) return;
 
     const track = tracksBySlug[song.slug] ?? {
       slug: song.slug,
       songTitle: song.songTitle,
       artistName: song.artistName,
       coverSrc: song.coverSrc,
-      audioSrc: song.audioSrc,
+      audioSrc: song.audioSrc || '',
       vinylDiskSrc: DEFAULT_VINYL,
     };
 
