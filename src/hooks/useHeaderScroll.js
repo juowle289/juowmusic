@@ -10,7 +10,8 @@ export function useEffHeader() {
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 50);
-    window.addEventListener('scroll', onScroll);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
@@ -48,7 +49,11 @@ export function useScrollSpy(sectionIds) {
   const [activeId, setActiveId] = useState(null);
 
   useEffect(() => {
-    const onScroll = () => {
+    // One measurement per frame at most: it reads layout (offsetTop / offsetHeight) for every
+    // section, which is too heavy to repeat on each scroll event on a phone.
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
       const scrollPos = window.scrollY;
       const middleOfWindow = scrollPos + window.innerHeight / 2;
       let current = null;
@@ -63,9 +68,17 @@ export function useScrollSpy(sectionIds) {
       });
       setActiveId(current);
     };
-    window.addEventListener('scroll', onScroll);
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    measure();
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
   }, [sectionIds]);
 
   return activeId;

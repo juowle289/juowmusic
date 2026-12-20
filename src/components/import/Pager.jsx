@@ -16,7 +16,7 @@ export function pageWindow(current, count) {
   return out;
 }
 
-const btn = 'grid h-8 min-w-8 place-items-center rounded-[4px] border px-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35';
+const btn = 'grid h-10 min-w-10 place-items-center rounded-[4px] border px-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35 sm:h-8 sm:min-w-8';
 
 /** Pagination for the themed (non-admin) pages. `page` is 0-based. */
 export default function Pager({ page, pageSize, total, onPage, className }) {

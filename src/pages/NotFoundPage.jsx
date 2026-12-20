@@ -6,7 +6,7 @@ import useDocumentTitle from '@/hooks/useDocumentTitle';
 export default function NotFoundPage() {
   useDocumentTitle('Juowle | Page not found');
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-black px-6 text-center text-white">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-black px-6 pb-[env(safe-area-inset-bottom)] text-center text-white">
       <p className="font-[family-name:var(--font-anton)] text-7xl text-juow-accent sm:text-9xl">404</p>
       <h1 className="mt-4 text-xl font-medium sm:text-2xl">This page doesn&apos;t exist</h1>
       <p className="mt-2 max-w-md text-sm text-white/60">The link may be broken, or the song or artist may have been removed.</p>

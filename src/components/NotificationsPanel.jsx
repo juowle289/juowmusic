@@ -70,7 +70,7 @@ export default function NotificationsPanel() {
               {n.unread && <span className="size-2 shrink-0 rounded-full bg-juow-accent" aria-hidden />}
               <Link
                 to={`/artist/${n.slug}`}
-                className="shrink-0 rounded-[2px] border border-juow-soft/40 px-3 py-1.5 text-xs font-medium text-juow-soft transition-colors hover:border-juow-accent hover:text-juow-accent"
+                className="inline-flex min-h-10 shrink-0 items-center rounded-[2px] border border-juow-soft/40 px-3 text-xs font-medium text-juow-soft transition-colors hover:border-juow-accent hover:text-juow-accent"
               >
                 View
               </Link>

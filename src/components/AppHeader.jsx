@@ -12,6 +12,7 @@ import {
 } from "@/hooks/useHeaderScroll";
 import { HOME_NAV } from "@/config/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { useAuthModal } from "@/context/AuthModalContext";
 import { useTheme } from "@/components/ThemeProvider";
 import { handleImageError } from '@/lib/imageFallback';
 import { useHeaderThemeStore } from "@/stores/useHeaderThemeStore";
@@ -81,6 +82,7 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
   const sectionIds = menuItems.map((item) => item.id);
   const sectionActive = useScrollSpy(sectionIds);
   const { user, logout } = useAuth();
+  const { openAuth } = useAuthModal();
   const displayName = user?.displayName || user?.email;
   const exploreActive = useMatch('/explore');
   const lyricMatch = useMatch('/lyrics/:slug');
@@ -99,6 +101,20 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [accountOpen]);
+
+  // Drawer open: freeze the page behind it (iOS otherwise scrolls the page under the finger),
+  // and shut it whenever the route changes.
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [mobileOpen]);
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   const isHome = variant === "home";
   const isLyric = Boolean(lyricMatch);
@@ -148,26 +164,36 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
   const themedFilled = themed && (!isArtist || pastAvatar);
   const headerStyle = themed
     ? {
-        backgroundColor: themedFilled ? themed.bg : "transparent",
         "--color-juow-soft": themed.isLight ? "#111111" : "#f5f5fc",
         "--color-juow-accent": themed.isLight ? "#000000" : "#feec93",
         "--juow-on-soft": themed.bg,
       }
     : undefined;
+  const layerStyle = themed ? { backgroundColor: themedFilled ? themed.bg : "transparent" } : undefined;
 
   return (
     <header
       className={cn(
-        "fixed inset-x-0 top-0 z-[102] flex h-14 items-center justify-between px-4 text-juow-soft transition-colors duration-300 sm:h-[4.3rem] sm:px-7",
+        "fixed inset-x-0 top-0 z-[102] flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] text-juow-soft transition-colors duration-300 sm:h-[calc(4.3rem+env(safe-area-inset-top))] sm:pl-[max(1.75rem,env(safe-area-inset-left))] sm:pr-[max(1.75rem,env(safe-area-inset-right))]",
         themedRoute && fixedLook && "theme-fixed",
-        themed
-          ? "border-b border-transparent"
-          : scrolled
-            ? "border-b border-page-fg/10 bg-page/80 backdrop-blur-md [html.glass_&]:border-white/15 [html.glass_&]:bg-white/[0.14] [html.glass_&]:backdrop-blur-2xl"
-            : "border-b border-transparent bg-transparent",
       )}
       style={headerStyle}
     >
+      {/* The background + blur sit on their own layer: backdrop-filter on the header itself would
+          make it the containing block of the fixed drawer below, shrinking the drawer to the
+          header's height as soon as the page is scrolled. */}
+      <div
+        aria-hidden
+        style={layerStyle}
+        className={cn(
+          "pointer-events-none absolute inset-0 -z-10 transition-colors duration-300",
+          themed
+            ? "border-b border-transparent"
+            : scrolled
+              ? "border-b border-page-fg/10 bg-page/80 backdrop-blur-md [html.glass_&]:border-white/15 [html.glass_&]:bg-white/[0.14] [html.glass_&]:backdrop-blur-2xl"
+              : "border-b border-transparent bg-transparent",
+        )}
+      />
       <div className="flex min-w-0 items-center gap-6 lg:gap-10">
         <Link to="/" className="shrink-0">
           <img
@@ -279,24 +305,26 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
           </div>
         ) : (
           <>
-            <Link
-              to="/signup"
+            <button
+              type="button"
+              onClick={() => openAuth("signup")}
               className="hidden rounded-[2px] border border-juow-soft px-3 py-1.5 text-sm transition-colors hover:border-juow-accent hover:text-juow-accent md:inline-flex"
             >
               Sign Up
-            </Link>
-            <Link
-              to="/login"
+            </button>
+            <button
+              type="button"
+              onClick={() => openAuth("login")}
               className="hidden rounded-[2px] border border-juow-soft bg-juow-soft px-3 py-1.5 text-sm text-[color:var(--juow-on-soft,#000)] transition-opacity hover:opacity-90 md:inline-flex"
             >
               Log In
-            </Link>
+            </button>
           </>
         )}
 
         <button
           type="button"
-          className="inline-flex size-10 items-center justify-center rounded-[2px] text-juow-soft lg:hidden"
+          className="relative z-[102] inline-flex size-11 items-center justify-center rounded-[2px] text-juow-soft lg:hidden"
           onClick={() => setMobileOpen((v) => !v)}
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
         >
@@ -309,8 +337,9 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
       </div>
 
       <div
+        inert={!mobileOpen || undefined}
         className={cn(
-          "fixed right-0 top-0 z-[101] h-dvh w-[80%] max-w-xs overflow-y-auto px-6 py-20 shadow-2xl transition-transform duration-300 lg:hidden",
+          "fixed right-0 top-0 z-[101] flex h-dvh w-[80%] max-w-xs flex-col overflow-y-auto overscroll-contain px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[calc(5rem+env(safe-area-inset-top))] shadow-2xl transition-transform duration-300 lg:hidden",
           panelClass,
           mobileOpen ? "translate-x-0" : "translate-x-full",
         )}
@@ -383,33 +412,39 @@ export default function AppHeader({ variant = "home", menuItems = [], heroId = n
             </>
           ) : (
             <div className="flex gap-3">
-              <Link
-                to="/signup"
-                onClick={() => setMobileOpen(false)}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  openAuth("signup");
+                }}
                 className="rounded-[2px] border border-juow-soft px-3 py-1.5 text-sm text-juow-soft hover:border-juow-accent hover:text-juow-accent"
               >
                 Sign Up
-              </Link>
-              <Link
-                to="/login"
-                onClick={() => setMobileOpen(false)}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  openAuth("login");
+                }}
                 className="rounded-[2px] border border-juow-soft bg-juow-soft px-3 py-1.5 text-sm text-black"
               >
                 Log In
-              </Link>
+              </button>
             </div>
           )}
         </div>
 
-        <div className="absolute inset-x-6 bottom-8 space-y-2 text-sm text-page-fg/70">
+        <div className="mt-auto space-y-2 pt-10 text-sm text-page-fg/70">
           <img
             src="https://c47ipy4nf5mpbbsp.public.blob.vercel-storage.com/images/logo-juowmusic.png" width={1254} height={1254}
             alt=""
             className="mb-4 h-10 w-auto opacity-80" onError={handleImageError} />
-          <p>&copy;2024 Juowle. All Rights Reserved.</p>
-          <p className="underline">Terms & conditions.</p>
-          <p className="underline">Privacy Policy.</p>
-          <p className="underline">Cookie Policy.</p>
+          <p>&copy;{new Date().getFullYear()} Juowle. All Rights Reserved.</p>
+          <p><Link to="/terms" className="underline" onClick={() => setMobileOpen(false)}>Terms & conditions</Link></p>
+          <p><Link to="/privacy" className="underline" onClick={() => setMobileOpen(false)}>Privacy Policy</Link></p>
+          <p><Link to="/cookies" className="underline" onClick={() => setMobileOpen(false)}>Cookie Policy</Link></p>
         </div>
       </div>
 

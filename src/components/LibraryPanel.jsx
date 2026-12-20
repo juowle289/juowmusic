@@ -17,7 +17,7 @@ const ARTISTS_PER_PAGE = 8;
 /** Prev / "Page 2 of 5" / Next - only shown when there is more than one page. */
 function Pager({ page, pageCount, onChange }) {
   if (pageCount <= 1) return null;
-  const btn = 'inline-flex size-8 items-center justify-center border border-page-fg/20 text-juow-soft transition-colors hover:border-juow-accent hover:text-juow-accent disabled:cursor-not-allowed disabled:opacity-30';
+  const btn = 'inline-flex size-10 items-center justify-center border border-page-fg/20 text-juow-soft transition-colors hover:border-juow-accent hover:text-juow-accent disabled:cursor-not-allowed disabled:opacity-30 sm:size-8';
   return (
     <div className="mt-3 flex items-center justify-end gap-3 text-xs text-juow-soft/60">
       <span>
@@ -116,7 +116,7 @@ export default function LibraryPanel() {
                     type="button"
                     onClick={() => playLiked(s.slug)}
                     aria-label={`Play ${s.songTitle}`}
-                    className="rounded-full p-2 text-page-fg/70 hover:bg-page-fg/10 hover:text-juow-accent"
+                    className="grid size-10 place-items-center rounded-full text-page-fg/70 hover:bg-page-fg/10 hover:text-juow-accent"
                   >
                     <Play className="size-4" />
                   </button>

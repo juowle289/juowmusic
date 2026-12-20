@@ -24,7 +24,7 @@ const PAGE_SIZE = 6;
 
 function formatWhen(timestamp) {
   if (!timestamp) return '';
-  return new Date(timestamp).toLocaleString();
+  return new Date(timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
 }
 
 /**
@@ -158,12 +158,14 @@ export default function ActivityLogPanel({ user, reauthenticate }) {
                         {entry.detail?.preview && <p className="truncate text-xs text-juow-soft/40">&quot;{entry.detail.preview}&quot;</p>}
                       </>
                     )}
+                    {/* On a phone the date sits under the text: next to it, it squeezed the text to a sliver. */}
+                    <p className="mt-0.5 text-[0.7rem] text-juow-soft/35 sm:hidden">{formatWhen(entry.timestamp)}</p>
                   </div>
                   {entry.type === 'comment_delete' && !masked && !entry.restoredAt && (
                     <button
                       type="button"
                       onClick={() => setRestoreTarget(entry)}
-                      className="shrink-0 rounded-full p-1.5 text-juow-soft/40 hover:bg-page-fg/10 hover:text-juow-accent"
+                      className="grid size-10 shrink-0 place-items-center rounded-full text-juow-soft/40 hover:bg-page-fg/10 hover:text-juow-accent"
                       aria-label={t('activity.restore')}
                     >
                       <RotateCcw className="size-4" />
@@ -172,7 +174,7 @@ export default function ActivityLogPanel({ user, reauthenticate }) {
                   {entry.type === 'comment_delete' && !masked && entry.restoredAt && (
                     <span className="shrink-0 text-xs text-juow-soft/30">{t('activity.restored')}</span>
                   )}
-                  <span className="shrink-0 text-xs text-juow-soft/35">{formatWhen(entry.timestamp)}</span>
+                  <span className="hidden shrink-0 text-xs text-juow-soft/35 sm:block">{formatWhen(entry.timestamp)}</span>
                 </li>
               );
             })}

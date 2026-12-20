@@ -55,6 +55,9 @@ export default function CountryGlobe({ availableIds, selectedId, onSelectCountry
   const graticuleRef = useRef(null);
   const availablePathRefs = useRef({});
   const tooltipRef = useRef(null);
+  // Off-screen (or tab in the background) the globe stops redrawing: rebuilding ~180 country paths
+  // per frame is real work on a phone.
+  const visibleRef = useRef(true);
 
   const rotationRef = useRef({ lambda: -100, phi: -18 });
   const draggingRef = useRef(false);
@@ -77,6 +80,16 @@ export default function CountryGlobe({ availableIds, selectedId, onSelectCountry
   }, []);
 
   const availableIdSet = useMemo(() => new Set(availableIds), [availableIds]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(([entry]) => {
+      visibleRef.current = entry.isIntersecting;
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const { availableCountries, otherCountries } = useMemo(() => {
     if (!countries) return { availableCountries: [], otherCountries: [] };
@@ -131,6 +144,10 @@ export default function CountryGlobe({ availableIds, selectedId, onSelectCountry
     const tick = (now) => {
       const dt = Math.min((now - last) / 1000, 1 / 15);
       last = now;
+      if (!visibleRef.current || document.hidden) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
       const rot = rotationRef.current;
 
       if (draggingRef.current) {
@@ -214,7 +231,9 @@ export default function CountryGlobe({ availableIds, selectedId, onSelectCountry
   return (
     <div
       ref={containerRef}
-      className="relative aspect-square w-full cursor-grab touch-none select-none active:cursor-grabbing"
+      // touch-pan-y: a vertical swipe still scrolls the page (touch-none trapped the finger on
+      // the globe); sideways drags spin it.
+      className="relative aspect-square w-full cursor-grab touch-pan-y select-none active:cursor-grabbing"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={endDrag}

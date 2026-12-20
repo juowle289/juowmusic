@@ -68,7 +68,11 @@ export default function StreakCard({ streakDays, insights, delay = 0 }) {
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
-      className="relative rounded-lg border border-page-fg/10 bg-page-fg/5 p-5"
+      className={cn(
+        'relative rounded-lg border border-page-fg/10 bg-page-fg/5 p-4 sm:p-5',
+        // Lifted above the neighbouring cards while the info popover is open (each card is its own stacking context).
+        infoOpen && 'z-30',
+      )}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 text-juow-accent">
@@ -80,20 +84,24 @@ export default function StreakCard({ streakDays, insights, delay = 0 }) {
           <span className="text-sm text-juow-soft/70">Current streak</span>
         </div>
 
-        <div ref={wrapRef} className="relative">
+        {/* No `relative` here: the popover is positioned against the whole card, so it can never
+            hang off the left edge of a phone screen (this card is the left column of the grid). */}
+        <div ref={wrapRef}>
           <button
             type="button"
             aria-label="About streaks"
             onClick={() => setInfoOpen((v) => !v)}
-            onMouseEnter={() => setInfoOpen(true)}
-            onMouseLeave={() => setInfoOpen(false)}
-            className="flex size-6 items-center justify-center rounded-full text-juow-soft/40 transition-colors hover:bg-page-fg/10 hover:text-juow-soft"
+            // Hover only for a real mouse: on a phone a tap also sends mouseenter, which opened the
+            // popover and the click then closed it again.
+            onPointerEnter={(e) => e.pointerType === 'mouse' && setInfoOpen(true)}
+            onPointerLeave={(e) => e.pointerType === 'mouse' && setInfoOpen(false)}
+            className="flex size-10 items-center justify-center rounded-full text-juow-soft/40 transition-colors hover:bg-page-fg/10 hover:text-juow-soft"
           >
             <Info className="size-4" />
           </button>
 
           {infoOpen && (
-            <div className="absolute top-full right-0 z-20 mt-2 w-64 rounded-lg border border-page-fg/10 bg-page p-4 text-xs leading-relaxed text-juow-soft/80 shadow-2xl">
+            <div className="absolute left-0 top-full z-20 mt-2 w-[min(16rem,calc(100vw-2rem))] rounded-lg border border-page-fg/10 bg-page p-4 text-xs leading-relaxed text-juow-soft/80 shadow-2xl">
               <p className="mb-1.5 font-medium text-juow-soft">How streaks work</p>
               <p>
                 Your streak counts every day you&apos;ve listened to at least one song. It never resets - a quiet day
@@ -108,7 +116,7 @@ export default function StreakCard({ streakDays, insights, delay = 0 }) {
         </div>
       </div>
 
-      <p className="mt-2 font-[family-name:var(--font-anton)] text-3xl tabular-nums" style={{ color: tier.color }}>
+      <p className="mt-2 font-[family-name:var(--font-anton)] text-2xl tabular-nums sm:text-3xl" style={{ color: tier.color }}>
         {animated} days
       </p>
       <p className="mt-1 text-sm text-juow-soft/50">{tier.label}</p>

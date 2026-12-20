@@ -136,7 +136,7 @@ export default function YouTubeStage({ item, onClose, onRematch, onEnded }) {
           <h2 className="truncate font-[family-name:var(--font-anton)] text-2xl uppercase tracking-wide text-juow-soft">{item.title}</h2>
           <p className="truncate text-sm text-juow-soft/60">{item.artist}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close player" className="rounded-[2px] p-1.5 text-juow-soft/60 hover:text-juow-soft">
+        <button type="button" onClick={onClose} aria-label="Close player" className="grid size-10 shrink-0 place-items-center rounded-[2px] text-juow-soft/60 hover:text-juow-soft">
           <X className="size-5" />
         </button>
       </div>
@@ -174,18 +174,18 @@ export default function YouTubeStage({ item, onClose, onRematch, onEnded }) {
             Lyrics
             {synced && (
               <span className="flex items-center gap-1 normal-case tracking-normal" title="Shift the lyrics if they run early or late (music videos often have an intro)">
-                <button type="button" onClick={() => shift(-0.5)} aria-label="Lyrics earlier" className="grid size-6 place-items-center rounded-[2px] border border-page-fg/20 hover:border-juow-accent">
+                <button type="button" onClick={() => shift(-0.5)} aria-label="Lyrics earlier" className="grid size-9 place-items-center rounded-[2px] border border-page-fg/20 hover:border-juow-accent sm:size-6">
                   <Minus className="size-3" />
                 </button>
                 <span className="w-12 text-center font-mono text-xs tabular-nums text-juow-soft/70">{offset > 0 ? '+' : ''}{offset.toFixed(1)}s</span>
-                <button type="button" onClick={() => shift(0.5)} aria-label="Lyrics later" className="grid size-6 place-items-center rounded-[2px] border border-page-fg/20 hover:border-juow-accent">
+                <button type="button" onClick={() => shift(0.5)} aria-label="Lyrics later" className="grid size-9 place-items-center rounded-[2px] border border-page-fg/20 hover:border-juow-accent sm:size-6">
                   <Plus className="size-3" />
                 </button>
               </span>
             )}
           </div>
 
-          <div ref={listRef} className="relative h-[min(22rem,50vh)] overflow-y-auto rounded-[4px] border border-page-fg/10 bg-page-fg/[0.03] px-4 py-3" style={{ scrollbarWidth: 'thin' }}>
+          <div ref={listRef} className="relative h-[min(22rem,50svh)] overflow-y-auto overscroll-contain rounded-[4px] border border-page-fg/10 bg-page-fg/[0.03] px-4 py-3" style={{ scrollbarWidth: 'thin' }}>
             {lyrics.status === 'loading' && (
               <p className="flex items-center gap-2 py-6 text-sm text-juow-soft/50">
                 <Loader2 className="size-4 animate-spin" /> Looking for lyrics…

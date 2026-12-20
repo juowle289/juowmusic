@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Navigate, Link, useSearchParams } from "react-router-dom";
 import {
   ResponsiveContainer,
@@ -209,13 +209,13 @@ function StatCard({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
-      className="rounded-lg border border-page-fg/10 bg-page-fg/5 p-5"
+      className="rounded-lg border border-page-fg/10 bg-page-fg/5 p-4 sm:p-5"
     >
       <div className="flex items-center gap-2 text-juow-accent">
-        <Icon className="size-5" />
+        <Icon className="size-5 shrink-0" />
         <span className="text-sm text-juow-soft/70">{label}</span>
       </div>
-      <p className="mt-2 font-[family-name:var(--font-anton)] text-3xl tabular-nums">
+      <p className="mt-2 break-words font-[family-name:var(--font-anton)] text-2xl tabular-nums sm:text-3xl">
         {display}
       </p>
       {sub && <p className="mt-1 text-sm text-juow-soft/50">{sub}</p>}
@@ -225,7 +225,7 @@ function StatCard({
 
 function ChartCard({ title, children }) {
   return (
-    <div className="rounded-lg border border-page-fg/10 bg-page-fg/5 p-5">
+    <div className="rounded-lg border border-page-fg/10 bg-page-fg/5 p-4 sm:p-5">
       <h3 className="mb-4 font-[family-name:var(--font-anton)] text-lg text-juow-soft">
         {title}
       </h3>
@@ -306,6 +306,16 @@ export default function ProfilePage() {
     [followedSlugs, followSeen],
   );
 
+  // Mobile sidebar drawer open: freeze the page behind it (iOS otherwise scrolls it under the finger).
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [navOpen]);
+
   const [username, setUsername] = useState(user?.displayName ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -319,7 +329,7 @@ export default function ProfilePage() {
   // who's actually still logged in straight back out. Wait for it first.
   if (initializing) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-page">
+      <div className="flex min-h-dvh items-center justify-center bg-page">
         <MusicLoader />
       </div>
     );
@@ -408,23 +418,23 @@ export default function ProfilePage() {
         : null;
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-dvh">
       {navOpen && <div className="fixed inset-0 z-[110] bg-black/50 md:hidden" onClick={() => setNavOpen(false)} aria-hidden />}
 
       {/* Fixed full-height sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 flex w-64 flex-col border-r border-page-fg/10 bg-[color-mix(in_srgb,var(--page-fg)_4%,var(--page))] transition-transform duration-200 md:translate-x-0",
+          "fixed inset-y-0 left-0 flex w-64 flex-col overscroll-contain border-r border-page-fg/10 bg-[color-mix(in_srgb,var(--page-fg)_4%,var(--page))] transition-transform duration-200 md:translate-x-0",
           "[html.glass_&]:border-white/15 [html.glass_&]:bg-white/[0.1] [html.glass_&]:backdrop-blur-2xl",
           navOpen ? "z-[120] translate-x-0" : "z-40 -translate-x-full",
         )}
         aria-label="Account navigation"
       >
-        <div className="flex h-16 shrink-0 items-center justify-between px-4">
+        <div className="flex h-[calc(4rem+env(safe-area-inset-top))] shrink-0 items-center justify-between px-4 pt-[env(safe-area-inset-top)]">
           <Link to="/" className="flex items-center gap-1.5 text-sm text-juow-soft/70 transition-colors hover:text-juow-soft">
             <ChevronLeft className="size-4" /> Back to app
           </Link>
-          <button type="button" onClick={() => setNavOpen(false)} aria-label="Close menu" className="rounded-[2px] p-1 text-juow-soft/60 hover:text-juow-soft md:hidden">
+          <button type="button" onClick={() => setNavOpen(false)} aria-label="Close menu" className="grid size-10 place-items-center rounded-[2px] text-juow-soft/60 hover:text-juow-soft md:hidden">
             <X className="size-5" />
           </button>
         </div>
@@ -483,7 +493,7 @@ export default function ProfilePage() {
           </SidebarGroup>
         </nav>
 
-        <div className="flex shrink-0 items-center gap-3 border-t border-page-fg/10 p-3">
+        <div className="flex shrink-0 items-center gap-3 border-t border-page-fg/10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-juow-soft text-[color:var(--juow-on-soft,#000)]">
             <User className="size-4" />
           </span>
@@ -496,7 +506,7 @@ export default function ProfilePage() {
             onClick={() => logout()}
             aria-label="Log out"
             title="Log out"
-            className="rounded-[4px] p-2 text-juow-soft/60 transition-colors hover:bg-red-500/10 hover:text-red-500"
+            className="grid size-10 place-items-center rounded-[4px] text-juow-soft/60 transition-colors hover:bg-red-500/10 hover:text-red-500"
           >
             <LogOut className="size-4" />
           </button>
@@ -505,8 +515,8 @@ export default function ProfilePage() {
 
       {/* Right: header + main */}
       <div className="md:pl-64">
-        <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center gap-3 border-b border-page-fg/10 bg-page/80 px-4 backdrop-blur-md sm:px-8 md:left-64 [html.glass_&]:border-white/15 [html.glass_&]:bg-white/[0.1] [html.glass_&]:backdrop-blur-2xl">
-          <button type="button" onClick={() => setNavOpen(true)} aria-label="Open menu" className="rounded-[2px] p-1.5 text-juow-soft hover:text-juow-accent md:hidden">
+        <header className="fixed inset-x-0 top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-3 border-b border-page-fg/10 bg-page/80 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-8 md:left-64 [html.glass_&]:border-white/15 [html.glass_&]:bg-white/[0.1] [html.glass_&]:backdrop-blur-2xl">
+          <button type="button" onClick={() => setNavOpen(true)} aria-label="Open menu" className="grid size-10 place-items-center rounded-[2px] text-juow-soft hover:text-juow-accent md:hidden">
             <Menu className="size-5" />
           </button>
           <div className="min-w-0 flex-1">
@@ -528,7 +538,7 @@ export default function ProfilePage() {
           <SearchBox fixedLook={false} />
         </header>
 
-        <main className="w-full px-4 pb-32 pt-24 sm:px-8">
+        <main className="w-full px-4 pb-32 pt-[calc(6rem+env(safe-area-inset-top))] sm:px-8">
           <div className="mx-auto max-w-6xl">
           <div className="min-w-0">
             {tab === "overview" && (
@@ -597,7 +607,7 @@ export default function ProfilePage() {
                             <YAxis
                               type="category"
                               dataKey="songTitle"
-                              width={140}
+                              width={112}
                               tick={{ fill: "#f5f5fc", fontSize: 12 }}
                               tickLine={false}
                               axisLine={false}

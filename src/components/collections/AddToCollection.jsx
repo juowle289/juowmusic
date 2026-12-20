@@ -40,12 +40,21 @@ export default function AddToCollection({ songs, label, className, buttonClassNa
       setOpen(false);
     };
     const onKey = (e) => e.key === 'Escape' && setOpen(false);
-    const onScroll = (e) => !popRef.current?.contains(e.target) && setOpen(false);
-    document.addEventListener('mousedown', close);
+    const startY = window.scrollY;
+    const onScroll = (e) => {
+      if (popRef.current?.contains(e.target)) return;
+      // Typing in the "new collection" field opens the iOS keyboard, which scrolls the page a little:
+      // that must not close the popover under the user's fingers.
+      if (popRef.current?.contains(document.activeElement)) return;
+      if (e.target === document && Math.abs(window.scrollY - startY) < 12) return;
+      setOpen(false);
+    };
+    // pointerdown (not mousedown): iOS does not send mouse events for taps on non-clickable areas.
+    document.addEventListener('pointerdown', close);
     window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, true);
     return () => {
-      document.removeEventListener('mousedown', close);
+      document.removeEventListener('pointerdown', close);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll, true);
     };
@@ -84,8 +93,8 @@ export default function AddToCollection({ songs, label, className, buttonClassNa
         title="Add to collection"
         className={cn(
           label
-            ? 'inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40'
-            : 'grid size-8 place-items-center rounded-[4px] text-muted-foreground transition-colors hover:text-juow-accent disabled:opacity-40',
+            ? 'inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40 sm:h-8'
+            : 'grid size-10 place-items-center rounded-[4px] text-muted-foreground transition-colors hover:text-juow-accent disabled:opacity-40 sm:size-8',
           buttonClassName,
         )}
       >

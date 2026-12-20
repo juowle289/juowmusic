@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Check, Flag, MoreVertical, Pencil, Send, Trash2, User, X } from 'lucide-react';
 import {
   addDoc,
@@ -16,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/firebaseFirestore';
 import { useAuth } from '@/context/AuthContext';
+import { useAuthModal } from '@/context/AuthModalContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { logActivity } from '@/utils/activityLog';
 import { Button } from '@/components/ui/button';
@@ -128,7 +128,7 @@ function CommentRow({
           (isOwn ? (
             <DropdownMenu>
               <DropdownMenuTrigger
-                className="shrink-0 rounded-[2px] p-1.5 text-detail-fg/40 outline-none hover:bg-detail-fg/5 hover:text-detail-fg"
+                className="grid size-10 shrink-0 place-items-center rounded-[2px] text-detail-fg/40 outline-none hover:bg-detail-fg/5 hover:text-detail-fg"
                 aria-label="Comment options"
               >
                 <MoreVertical className="size-4" />
@@ -146,7 +146,7 @@ function CommentRow({
             <button
               type="button"
               onClick={onRequestReport}
-              className="shrink-0 rounded-[2px] p-1.5 text-detail-fg/40 hover:bg-detail-fg/5 hover:text-detail-fg"
+              className="grid size-10 shrink-0 place-items-center rounded-[2px] text-detail-fg/40 hover:bg-detail-fg/5 hover:text-detail-fg"
               aria-label={t('comments.menu.report')}
             >
               <Flag className="size-4" />
@@ -186,6 +186,7 @@ function CommentRow({
 
 export default function Comments({ slug, accentColor }) {
   const { user } = useAuth();
+  const { openAuth } = useAuthModal();
   const { t } = useLanguage();
 
   const [comments, setComments] = useState([]);
@@ -418,7 +419,7 @@ export default function Comments({ slug, accentColor }) {
             </div>
 
             {hasMore && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center rounded-b-[2px] bg-gradient-to-t from-white via-white/90 to-transparent pt-12 pb-3">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center rounded-b-[2px] bg-gradient-to-t from-detail via-detail/90 to-transparent pt-12 pb-3">
                 <button
                   type="button"
                   onClick={() => setVisibleCount((v) => v + PAGE_SIZE)}
@@ -452,9 +453,13 @@ export default function Comments({ slug, accentColor }) {
           </form>
         ) : (
           <p className="text-center text-sm text-detail-fg/60">
-            <Link to="/login" className="font-medium text-detail-fg underline underline-offset-4">
+            <button
+              type="button"
+              onClick={() => openAuth('login')}
+              className="font-medium text-detail-fg underline underline-offset-4"
+            >
               {t('comments.loginLink')}
-            </Link>{' '}
+            </button>{' '}
             {t('comments.loginPrompt')}
           </p>
         )}

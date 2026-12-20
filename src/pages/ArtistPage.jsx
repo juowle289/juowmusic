@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   CircleCheck,
   CirclePlus,
@@ -22,6 +22,7 @@ import { useHeaderThemeStore } from '@/stores/useHeaderThemeStore';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import { useAuthModal } from '@/context/AuthModalContext';
 import { useFollowStore } from '@/stores/useFollowStore';
 
 import { ARTISTS_BY_SLUG } from '@/data/artists';
@@ -388,7 +389,7 @@ function ArtistSnapshot({ fanbase, songsCount, className = 'pt-24 sm:pt-20' }) {
         </div>
         <div className={tile}>
           <p className={label}>Biggest platform</p>
-          <p className="mt-2 flex items-center gap-2 text-2xl font-semibold text-detail-fg md:text-3xl">
+          <p className="mt-2 flex items-center gap-2 text-xl font-semibold text-detail-fg md:text-3xl">
             <i className={topIcon} style={{ color: top.iconColor }} aria-hidden />
             {top.platform}
           </p>
@@ -622,7 +623,7 @@ function ExpandToggle({ expanded, onClick }) {
       type="button"
       onClick={onClick}
       aria-expanded={expanded}
-      className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium text-detail-fg transition-opacity duration-200 hover:opacity-60"
+      className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 text-sm font-medium text-detail-fg transition-opacity duration-200 hover:opacity-60"
     >
       {expanded ? 'Show less' : 'Read more'}
       <ChevronDown className={cn('size-4 transition-transform duration-300', expanded && 'rotate-180')} />
@@ -631,16 +632,16 @@ function ExpandToggle({ expanded, onClick }) {
 }
 
 /** Follow/unfollow toggle next to the artist's display name. Signed-out
- * visitors are sent to /login instead of silently doing nothing. */
+ * visitors get the Log in popup instead of silently doing nothing. */
 function FollowButton({ slug, name, accent }) {
-  const navigate = useNavigate();
+  const { openAuth } = useAuthModal();
   const { user } = useAuth();
   const isFollowing = useFollowStore((s) => s.followedSlugs.includes(slug));
   const toggleFollow = useFollowStore((s) => s.toggleFollow);
 
   const handleClick = () => {
     if (!user) {
-      navigate('/login', { state: { from: `/artist/${slug}` } });
+      openAuth('login');
       return;
     }
     toggleFollow(slug);
@@ -654,7 +655,7 @@ function FollowButton({ slug, name, accent }) {
       aria-pressed={isFollowing}
       title={isFollowing ? `Following ${name}` : `Follow ${name}`}
       className={cn(
-        'inline-flex items-center justify-center rounded-full p-1 transition-colors duration-200',
+        'inline-flex size-10 items-center justify-center rounded-full transition-colors duration-200',
         isFollowing ? 'text-detail-fg' : 'text-detail-fg/40 hover:text-detail-fg',
       )}
       style={isFollowing ? { color: accent } : undefined}
@@ -751,7 +752,7 @@ export default function ArtistPage() {
   if (!artist) {
     if (stillCheckingFirestore) return <Loader />;
     return (
-      <main className="flex min-h-screen items-center justify-center pt-24 text-white">
+      <main className="flex min-h-dvh items-center justify-center pt-24 text-white">
         <h1 className="text-3xl">Artist not found</h1>
       </main>
     );
@@ -761,7 +762,7 @@ export default function ArtistPage() {
     <div className="artist-page bg-detail text-detail-fg">
       <Loader />
       {artist.isDraft && (
-        <div className="fixed inset-x-0 bottom-0 z-[200] bg-black px-4 py-2 text-center text-xs text-[#feec93]">
+        <div className="fixed inset-x-0 bottom-0 z-[200] bg-black px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 text-center text-xs text-[#feec93]">
           Draft preview - this artist is not public yet.
         </div>
       )}
@@ -771,7 +772,7 @@ export default function ArtistPage() {
           photo - no more separate position:fixed <img> behind the page. */}
       <figure
         id="artist-hero"
-        className="relative z-10 h-[14em] w-full sm:h-[50vh]"
+        className="relative z-10 h-[14em] w-full sm:h-[50svh]"
         style={{ background: `linear-gradient(${avatarPalette.accent}, var(--detail-bg))` }}
       >
         {/* Same container + 2-column split as the profile row below, so the avatar
@@ -782,7 +783,7 @@ export default function ArtistPage() {
               src={artist.avatarImg}
               alt={artist.displayName}
               fetchPriority="high"
-              className="pointer-events-none size-32 rounded-full object-cover sm:size-72"
+              className="pointer-events-none size-32 rounded-full object-cover sm:size-[min(18rem,40svh)]"
               style={{ filter: 'drop-shadow(0px 3px 5px rgba(0,0,0,0.35))' }} onError={handleImageError} />
           </figcaption>
         </div>
@@ -950,7 +951,7 @@ export default function ArtistPage() {
                     onClick={() => setSongView(id)}
                     aria-pressed={songView === id}
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs font-medium transition-colors',
+                      'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-xs font-medium transition-colors',
                       songView === id ? 'border-detail-fg bg-detail-fg text-detail' : 'border-detail-fg/20 text-detail-fg/70 hover:border-detail-fg/50',
                     )}
                   >

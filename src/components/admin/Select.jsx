@@ -29,7 +29,10 @@ export default function Select({ value, onChange, options, placeholder = 'Select
     const maxH = 260;
     const below = window.innerHeight - r.bottom;
     const up = below < Math.min(maxH, items.length * 34 + 8) && r.top > below;
-    setPos({ left: r.left, width: Math.max(r.width, 140), top: up ? undefined : r.bottom + 4, bottom: up ? window.innerHeight - r.top + 4 : undefined, maxH: Math.min(maxH, (up ? r.top : below) - 12) });
+    const width = Math.max(r.width, 140);
+    // Never hang off the right edge of a phone screen.
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+    setPos({ left, width, top: up ? undefined : r.bottom + 4, bottom: up ? window.innerHeight - r.top + 4 : undefined, maxH: Math.min(maxH, (up ? r.top : below) - 12) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -39,15 +42,22 @@ export default function Select({ value, onChange, options, placeholder = 'Select
       if (btnRef.current?.contains(e.target) || listRef.current?.contains(e.target)) return;
       setOpen(false);
     };
+    const startY = window.scrollY;
+    const startW = window.innerWidth;
     const onScroll = (e) => {
       if (listRef.current?.contains(e.target)) return;
+      // iOS fires tiny scroll / resize events while its toolbar moves or the control is focused:
+      // only a real scroll (or a real width change, e.g. rotating the phone) closes the list.
+      if (e.type === 'resize' ? window.innerWidth === startW : Math.abs(window.scrollY - startY) < 12 && e.target === document) return;
       setOpen(false);
     };
     document.addEventListener('mousedown', close);
+    document.addEventListener('touchstart', close, { passive: true });
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onScroll);
     return () => {
       document.removeEventListener('mousedown', close);
+      document.removeEventListener('touchstart', close);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onScroll);
     };
@@ -115,7 +125,7 @@ export default function Select({ value, onChange, options, placeholder = 'Select
         onClick={() => setOpen((v) => !v)}
         onKeyDown={onKeyDown}
         className={cn(
-          'flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-[2px] border bg-transparent px-2.5 text-left text-sm text-foreground outline-none transition-colors',
+          'flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-[2px] border bg-transparent px-2.5 text-left text-sm text-foreground outline-none transition-colors sm:h-8',
           'hover:border-juow-accent focus-visible:border-juow-accent focus-visible:ring-2 focus-visible:ring-juow-accent/30 disabled:cursor-not-allowed disabled:opacity-50',
           open ? 'border-juow-accent' : 'border-input',
           buttonClassName,
@@ -147,7 +157,7 @@ export default function Select({ value, onChange, options, placeholder = 'Select
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => choose(o)}
                   className={cn(
-                    'flex cursor-pointer items-center justify-between gap-3 px-2.5 py-1.5',
+                    'flex cursor-pointer items-center justify-between gap-3 px-2.5 py-2.5 sm:py-1.5',
                     i === active && 'bg-juow-accent/20',
                     selected && 'font-semibold text-[#8a6d00] dark:text-juow-accent',
                   )}
