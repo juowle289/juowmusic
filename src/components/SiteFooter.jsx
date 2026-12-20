@@ -43,7 +43,6 @@ function SoundCloudIcon(props) {
 const FOOTER_LINKS = [
   { label: "Home", href: "/" },
   { label: "Songs", href: "/#songs" },
-  { label: "News", href: "/#news" },
   { label: "Explore", href: "/explore" },
   { label: "Contact", href: "/#contact" },
 ];
@@ -94,7 +93,7 @@ export default function SiteFooter({ dark = false, accent, className }) {
           : undefined
       }
     >
-      <div className="mx-auto max-w-6xl px-6 py-10 sm:px-10">
+      <div className="mx-auto max-w-6xl px-6 py-10 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-10">
         <div className="flex flex-col gap-10 sm:flex-row sm:items-start sm:justify-between">
           {/* Brand */}
           <Link to="/" className="flex w-fit items-center gap-3">
@@ -113,17 +112,17 @@ export default function SiteFooter({ dark = false, accent, className }) {
           <div className="flex flex-wrap gap-x-16 gap-y-8">
             <nav aria-label="Footer">
               <p className="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-page-fg/35">Explore</p>
-              <ul className="flex flex-col gap-2 text-sm">
+              <ul className="flex flex-col text-sm">
                 {FOOTER_LINKS.map((link) =>
                   link.href.startsWith("/#") ? (
                     <li key={link.label}>
-                      <a href={link.href} className="footer-link transition-colors">
+                      <a href={link.href} className="footer-link inline-block py-1.5 transition-colors">
                         {link.label}
                       </a>
                     </li>
                   ) : (
                     <li key={link.label}>
-                      <Link to={link.href} className="footer-link transition-colors">
+                      <Link to={link.href} className="footer-link inline-block py-1.5 transition-colors">
                         {link.label}
                       </Link>
                     </li>
@@ -134,10 +133,12 @@ export default function SiteFooter({ dark = false, accent, className }) {
 
             <div>
               <p className="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-page-fg/35">Legal</p>
-              <ul className="flex flex-col gap-2 text-sm">
+              <ul className="flex flex-col text-sm">
                 {LEGAL_LINKS.map(({ label, to }) => (
-                  <li key={label} className="footer-link w-fit transition-colors">
-                    <Link to={to}>{label}</Link>
+                  <li key={label}>
+                    <Link to={to} className="footer-link inline-block py-1.5 transition-colors">
+                      {label}
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -145,9 +146,9 @@ export default function SiteFooter({ dark = false, accent, className }) {
 
             <div>
               <p className="mb-3 text-[0.7rem] font-semibold uppercase tracking-[0.15em] text-page-fg/35">Follow</p>
-              <div className="flex items-center gap-3.5">
+              <div className="flex items-center">
                 {SOCIALS.map(({ label, href, Icon }) => (
-                  <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} className="footer-link">
+                  <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} className="footer-link grid size-11 place-items-center first:-ml-3">
                     <Icon className="size-[1.1rem] transition-colors" />
                   </a>
                 ))}

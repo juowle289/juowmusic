@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import Select from '@/components/admin/Select';
 
 const btn =
-  'inline-flex size-8 items-center justify-center rounded-[3px] border border-border text-foreground transition-colors hover:border-juow-accent disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-border';
+  'inline-flex size-10 items-center justify-center rounded-[3px] border border-border text-foreground transition-colors hover:border-juow-accent disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-border sm:size-8';
 
 /** Compact page list with ellipses: 1 … 4 5 [6] 7 8 … 40 */
 function pageWindow(page, count) {
@@ -66,7 +66,7 @@ export default function Pagination({ page, pageCount, onChange, pageSize, onPage
                 type="button"
                 onClick={() => onChange(n)}
                 aria-current={n === page ? 'page' : undefined}
-                className={cn(btn, 'min-w-8 px-2 text-xs', n === page && 'border-juow-accent bg-juow-accent/15 font-semibold text-[#8a6d00] dark:text-juow-accent')}
+                className={cn(btn, 'min-w-10 px-2 text-xs sm:min-w-8', n === page && 'border-juow-accent bg-juow-accent/15 font-semibold text-[#8a6d00] dark:text-juow-accent')}
               >
                 {n}
               </button>

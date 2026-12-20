@@ -75,7 +75,7 @@ export default function SpotifyImportCard({ refreshKey, notice }) {
   };
 
   return (
-    <section className="rounded-[4px] border border-page-fg/15 bg-page-fg/[0.04] p-5">
+    <section className="rounded-[4px] border border-page-fg/15 bg-page-fg/[0.04] p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-[family-name:var(--font-anton)] text-2xl uppercase tracking-wide text-juow-soft">From Spotify</h2>
@@ -96,7 +96,7 @@ export default function SpotifyImportCard({ refreshKey, notice }) {
             Connect Spotify
           </button>
           <p className="mt-3 text-xs leading-relaxed text-juow-soft/45">
-            Read-only access to your playlists. We keep the access token for this tab only and never store your Spotify password or a refresh token. Redirect: <code>{spotifyRedirectUri()}</code>
+            Read-only access to your playlists. We keep the access token for this tab only and never store your Spotify password or a refresh token. Redirect: <code className="break-all">{spotifyRedirectUri()}</code>
           </p>
         </div>
       ) : (
@@ -118,7 +118,7 @@ export default function SpotifyImportCard({ refreshKey, notice }) {
                       {p.total} tracks · Open in Spotify <ExternalLink className="size-3" />
                     </a>
                   </div>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => importPlaylist(p)} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[4px] border border-page-fg/25 px-3 text-xs font-semibold uppercase tracking-wider text-juow-soft hover:border-juow-accent disabled:opacity-40">
+                  <button type="button" disabled={Boolean(busy)} onClick={() => importPlaylist(p)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[4px] border border-page-fg/25 px-3 text-xs font-semibold uppercase tracking-wider text-juow-soft hover:border-juow-accent disabled:opacity-40 sm:h-8">
                     {busy === p.id ? <Loader2 className="size-3.5 animate-spin" /> : 'Import'}
                   </button>
                 </li>

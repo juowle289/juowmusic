@@ -48,15 +48,15 @@ const SORTERS = {
 function MatchDialog({ item, results, onUse, onClose }) {
   return createPortal(
     <AnimatePresence>
-      <motion.div key="o" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[300] grid place-items-center bg-black/60 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <motion.div initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12 }} transition={{ type: 'spring', stiffness: 380, damping: 32 }} role="dialog" aria-modal="true" aria-label="Pick the right upload" className="w-full max-w-lg rounded-[4px] border border-border bg-background p-5 text-foreground shadow-2xl">
+      <motion.div key="o" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[300] grid place-items-center bg-black/60 p-4 backdrop-blur-sm" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+        <motion.div initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12 }} transition={{ type: 'spring', stiffness: 380, damping: 32 }} role="dialog" aria-modal="true" aria-label="Pick the right upload" className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-[4px] border border-border bg-background p-5 text-foreground shadow-2xl">
           <div className="mb-3 flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[0.65rem] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Pick the right upload for</p>
               <h2 className="truncate font-[family-name:var(--font-anton)] text-xl uppercase tracking-wide">{item.title}</h2>
               <p className="truncate text-xs text-muted-foreground">{item.artist}</p>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className="rounded-[2px] p-1 text-muted-foreground hover:text-foreground">
+            <button type="button" onClick={onClose} aria-label="Close" className="grid size-10 shrink-0 place-items-center rounded-[2px] text-muted-foreground hover:text-foreground">
               <X className="size-5" />
             </button>
           </div>
@@ -342,7 +342,7 @@ export default function ImportedList({ onPlay }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 24, scale: 0.97 }}
               transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-              className="fixed bottom-6 left-1/2 z-50 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-border bg-background/95 px-3 py-2 text-foreground shadow-2xl shadow-black/30 backdrop-blur"
+              className="fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom))] left-1/2 z-[60] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-border bg-background/95 px-3 py-2 text-foreground shadow-2xl shadow-black/30 backdrop-blur"
             >
               <span className="px-2 text-sm font-semibold">{selected.length} selected</span>
               <span className="mx-1 h-5 w-px bg-border" aria-hidden />

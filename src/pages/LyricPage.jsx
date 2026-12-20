@@ -196,20 +196,35 @@ export default function LyricPage() {
       }
 
       const rect = sel.getRangeAt(0).getBoundingClientRect();
+      // Touch screens show the OS's own Copy / Share callout above a selection, so the button
+      // goes below it there. It is also kept clear of the fixed header and of the screen edges.
+      const coarse = window.matchMedia("(pointer: coarse)").matches;
+      const edge = 56;
       setSelectionBubble({
         text,
-        top: rect.top - 46,
-        left: rect.left + rect.width / 2,
+        top: coarse ? rect.bottom + 14 : Math.max(rect.top - 46, 76),
+        left: Math.min(Math.max(rect.left + rect.width / 2, edge), window.innerWidth - edge),
       });
     };
 
     const dismiss = () => setSelectionBubble(null);
+    // Touch selections are finished by dragging handles, which touchend does not report: also look
+    // once the selection has stopped changing (debounced, so it never fights the drag).
+    let selectionTimer = 0;
+    const onSelectionChange = () => {
+      if (!window.matchMedia("(pointer: coarse)").matches) return;
+      clearTimeout(selectionTimer);
+      selectionTimer = setTimeout(() => readSelection({ target: document.body }), 350);
+    };
     document.addEventListener("mouseup", readSelection);
     document.addEventListener("touchend", readSelection);
+    document.addEventListener("selectionchange", onSelectionChange);
     window.addEventListener("scroll", dismiss, { passive: true });
     return () => {
+      clearTimeout(selectionTimer);
       document.removeEventListener("mouseup", readSelection);
       document.removeEventListener("touchend", readSelection);
+      document.removeEventListener("selectionchange", onSelectionChange);
       window.removeEventListener("scroll", dismiss);
     };
   }, []);
@@ -230,7 +245,7 @@ export default function LyricPage() {
       return <Loader />;
     }
     return (
-      <main className="flex min-h-screen items-center justify-center px-8 pt-24 text-juow-soft">
+      <main className="flex min-h-dvh items-center justify-center px-8 pt-24 text-juow-soft">
         <h1 className="font-[family-name:var(--font-anton)] text-3xl">
           Song not found
         </h1>
@@ -242,7 +257,7 @@ export default function LyricPage() {
     <div className="lyric-page bg-detail">
       <Loader />
       {song.isDraft && (
-        <div className="fixed inset-x-0 bottom-0 z-[200] bg-black px-4 py-2 text-center text-xs text-juow-accent">
+        <div className="fixed inset-x-0 bottom-0 z-[200] bg-black px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 text-center text-xs text-juow-accent">
           Draft preview - this song is not public yet.
         </div>
       )}
@@ -254,7 +269,7 @@ export default function LyricPage() {
           so the artwork and the text block never collide, at any zoom level. */}
       <nav
         id="song-hero"
-        className="song-hero relative min-h-[25em] overflow-visible px-[5%] pb-6 pt-20 sm:h-[25em] sm:px-[10%]"
+        className="song-hero relative min-h-[25em] overflow-visible px-[5%] pb-6 pt-[calc(5rem+env(safe-area-inset-top))] sm:h-[25em] sm:px-[10%]"
         style={{ backgroundImage: palette.gradient }}
       >
         <div className="flex h-full flex-col gap-6 pb-2 sm:flex-row sm:flex-wrap sm:items-start sm:gap-8 sm:pb-0 md:flex-nowrap md:gap-12">
@@ -403,7 +418,7 @@ export default function LyricPage() {
             <div dangerouslySetInnerHTML={{ __html: song.lyricHtml }} />
           </div>
 
-          <aside className="sticky top-0 h-fit w-full shrink-0 pt-[4%] md:w-80">
+          <aside className="h-fit w-full shrink-0 pt-[4%] md:sticky md:top-24 md:w-80">
             <div className="mb-0 rounded-t-[2px] bg-detail-fg py-2 text-center text-lg text-detail">
               You may also like
             </div>

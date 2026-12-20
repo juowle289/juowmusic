@@ -46,7 +46,7 @@ function SongRow({ song, index, isNow, onPlay, onRemove }) {
       transition={{ type: 'spring', stiffness: 520, damping: 38 }}
       className="relative flex items-center gap-3 border-b border-page-fg/10 bg-page px-2 py-2 last:border-b-0"
     >
-      <button type="button" onPointerDown={(e) => controls.start(e)} aria-label="Drag to reorder" className="grid size-8 shrink-0 cursor-grab touch-none place-items-center text-juow-soft/35 hover:text-juow-soft active:cursor-grabbing">
+      <button type="button" onPointerDown={(e) => controls.start(e)} aria-label="Drag to reorder" className="grid size-10 shrink-0 cursor-grab touch-none place-items-center text-juow-soft/35 hover:text-juow-soft active:cursor-grabbing sm:size-8">
         <GripVertical className="size-4" />
       </button>
       <span className="w-5 shrink-0 text-center font-mono text-xs text-juow-soft/40">{index + 1}</span>
@@ -63,10 +63,10 @@ function SongRow({ song, index, isNow, onPlay, onRemove }) {
         <span className="hidden text-[0.65rem] uppercase tracking-wider text-juow-soft/45 sm:inline">Catalogue</span>
       )}
       {song.durationSec > 0 && <span className="hidden w-10 text-right font-mono text-xs tabular-nums text-juow-soft/45 sm:inline">{fmt(song.durationSec)}</span>}
-      <button type="button" onClick={() => onPlay(song)} aria-label={`Play ${song.songTitle}`} className="grid size-8 shrink-0 place-items-center rounded-full bg-juow-accent text-black transition-colors hover:bg-juow-accent/80">
+      <button type="button" onClick={() => onPlay(song)} aria-label={`Play ${song.songTitle}`} className="grid size-9 shrink-0 place-items-center rounded-full bg-juow-accent text-black transition-colors hover:bg-juow-accent/80 sm:size-8">
         <Play className="ml-0.5 size-3.5 fill-current" />
       </button>
-      <button type="button" onClick={() => onRemove(song)} aria-label={`Remove ${song.songTitle}`} className="grid size-8 shrink-0 place-items-center rounded-[4px] text-juow-soft/40 transition-colors hover:text-red-500">
+      <button type="button" onClick={() => onRemove(song)} aria-label={`Remove ${song.songTitle}`} className="grid size-9 shrink-0 place-items-center rounded-[4px] text-juow-soft/40 transition-colors hover:text-red-500 sm:size-8">
         <X className="size-4" />
       </button>
     </Reorder.Item>
@@ -143,7 +143,7 @@ function Detail({ id, onBack }) {
           ) : (
             <h3 className="group mt-1 flex items-center gap-2 font-[family-name:var(--font-anton)] text-3xl uppercase tracking-wide text-juow-soft sm:text-4xl">
               <span className="truncate">{collection.name}</span>
-              <button type="button" onClick={() => { setDraft(collection.name); setEditing(true); }} aria-label="Rename" className="text-juow-soft/30 transition-colors hover:text-juow-accent">
+              <button type="button" onClick={() => { setDraft(collection.name); setEditing(true); }} aria-label="Rename" className="grid size-9 shrink-0 place-items-center text-juow-soft/30 transition-colors hover:text-juow-accent">
                 <Pencil className="size-4" />
               </button>
             </h3>
@@ -160,8 +160,8 @@ function Detail({ id, onBack }) {
               {confirmDelete ? (
                 <motion.span key="confirm" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="inline-flex items-center gap-2 text-xs text-juow-soft/70">
                   Delete this collection?
-                  <button type="button" onClick={() => { remove(id); onBack(); }} className="rounded-full bg-red-500 px-3 py-1.5 font-semibold text-white">Delete</button>
-                  <button type="button" onClick={() => setConfirmDelete(false)} className="underline underline-offset-4">Keep</button>
+                  <button type="button" onClick={() => { remove(id); onBack(); }} className="rounded-full bg-red-500 px-3 py-2 font-semibold text-white">Delete</button>
+                  <button type="button" onClick={() => setConfirmDelete(false)} className="px-1 py-2 underline underline-offset-4">Keep</button>
                 </motion.span>
               ) : (
                 <motion.button key="trash" type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setConfirmDelete(true)} aria-label="Delete collection" className="grid size-10 place-items-center rounded-full text-juow-soft/40 transition-colors hover:text-red-500">
@@ -256,10 +256,10 @@ export default function CollectionsSection() {
               </div>
               <AnimatePresence mode="wait" initial={false}>
                 {creating ? (
-                  <motion.form key="form" onSubmit={submit} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="flex items-center gap-2">
-                    <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Collection name" aria-label="Collection name" className="h-9 w-52 rounded-[4px] border border-page-fg/25 bg-transparent px-3 text-sm text-juow-soft outline-none placeholder:text-juow-soft/35 focus:border-juow-accent" />
-                    <button type="submit" className="h-9 rounded-[4px] bg-juow-accent px-3 text-xs font-semibold uppercase tracking-wider text-black">Create</button>
-                    <button type="button" onClick={() => setCreating(false)} aria-label="Cancel" className="grid size-9 place-items-center text-juow-soft/50 hover:text-juow-soft"><X className="size-4" /></button>
+                  <motion.form key="form" onSubmit={submit} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="flex w-full items-center gap-2 sm:w-auto">
+                    <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Collection name" aria-label="Collection name" className="h-10 min-w-0 flex-1 rounded-[4px] border border-page-fg/25 bg-transparent px-3 text-sm text-juow-soft outline-none placeholder:text-juow-soft/35 focus:border-juow-accent sm:w-52 sm:flex-none" />
+                    <button type="submit" className="h-10 shrink-0 rounded-[4px] bg-juow-accent px-3 text-xs font-semibold uppercase tracking-wider text-black">Create</button>
+                    <button type="button" onClick={() => setCreating(false)} aria-label="Cancel" className="grid size-10 shrink-0 place-items-center text-juow-soft/50 hover:text-juow-soft"><X className="size-4" /></button>
                   </motion.form>
                 ) : (
                   <motion.button key="new" type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setCreating(true)} disabled={collections.length >= MAX_COLLECTIONS} className="inline-flex h-9 items-center gap-2 rounded-[4px] border border-juow-accent px-4 text-xs font-semibold uppercase tracking-wider text-juow-accent transition-colors hover:bg-juow-accent hover:text-black disabled:opacity-40">
@@ -292,7 +292,7 @@ export default function CollectionsSection() {
                           <motion.div variants={{ rest: { scale: 1 }, hover: { scale: 1.06 } }} transition={{ type: 'spring', stiffness: 300, damping: 26 }}>
                             <Mosaic items={c.items} className="rounded-none" />
                           </motion.div>
-                          <button type="button" onClick={(e) => quickPlay(e, c)} disabled={c.items.length === 0} aria-label={`Play ${c.name}`} className="absolute bottom-2 right-2 grid size-11 place-items-center rounded-full bg-juow-accent text-black opacity-0 shadow-lg transition-opacity duration-200 hover:bg-juow-accent/85 focus-visible:opacity-100 group-hover:opacity-100 disabled:hidden">
+                          <button type="button" onClick={(e) => quickPlay(e, c)} disabled={c.items.length === 0} aria-label={`Play ${c.name}`} className="absolute bottom-2 right-2 grid size-11 place-items-center rounded-full bg-juow-accent text-black opacity-0 shadow-lg transition-opacity duration-200 hover:bg-juow-accent/85 focus-visible:opacity-100 group-hover:opacity-100 disabled:hidden [@media(hover:none)]:opacity-100">
                             <Play className="ml-0.5 size-4 fill-current" />
                           </button>
                         </div>

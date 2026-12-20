@@ -1,12 +1,16 @@
 import { Link } from "react-router-dom";
 import SearchBox from "./SearchBox";
 import useHamburger from "../hooks/useHamburger";
-import { useEffHeader, useHomeNavBorder } from "../hooks/useHeaderScroll";
+import { useEffHeader, useScrollSpy } from "../hooks/useHeaderScroll";
+
+// Home sections the nav highlights (ids live in HomePage). Module-level so the
+// array identity is stable for useScrollSpy's effect.
+const HOME_SPY_IDS = ["featured", "songs"];
 
 export default function HomeHeader() {
   const { open, toggle, iconStyle, barsStyle } = useHamburger();
   const scrolled = useEffHeader();
-  const activeNav = useHomeNavBorder();
+  const activeNav = useScrollSpy(HOME_SPY_IDS);
 
   return (
     <header id="header" className={scrolled ? "effHeader" : ""}>

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import { motion, AnimatePresence } from 'motion/react';
 import { Download, X, Quote } from 'lucide-react';
@@ -17,6 +17,16 @@ export function extractAccentColor(customStyle) {
 export default function LyricShareModal({ open, onClose, quote, songTitle, artistName, coverSrc, accentColor }) {
   const cardRef = useRef(null);
   const [downloading, setDownloading] = useState(false);
+
+  // Freeze the page behind the popup (on iOS a fixed overlay alone still lets it scroll).
+  useEffect(() => {
+    if (!open) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
 
   const handleDownload = async () => {
     if (!cardRef.current) return;
@@ -43,7 +53,7 @@ export default function LyricShareModal({ open, onClose, quote, songTitle, artis
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[200] flex justify-center overflow-y-auto overscroll-contain bg-black/80 p-4 backdrop-blur-sm"
           onClick={onClose}
         >
           <motion.div
@@ -52,12 +62,12 @@ export default function LyricShareModal({ open, onClose, quote, songTitle, artis
             exit={{ opacity: 0, scale: 0.92, y: 12 }}
             transition={{ type: 'spring', stiffness: 300, damping: 26 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex flex-col items-center gap-5"
+            className="my-auto flex flex-col items-center gap-5"
           >
             {/* The card itself - this exact node is what gets exported to PNG. */}
             <div
               ref={cardRef}
-              className="relative flex aspect-[4/5] w-[320px] flex-col justify-between overflow-hidden rounded-[2px] p-8 text-white sm:w-[380px]"
+              className="relative flex aspect-[4/5] w-[min(320px,calc(100vw-2rem))] flex-col justify-between overflow-hidden rounded-[2px] p-6 text-white sm:w-[380px] sm:p-8"
               style={{
                 backgroundImage: `linear-gradient(160deg, ${accentColor}dd, #000 85%), url(${coverSrc})`,
                 backgroundSize: 'cover',

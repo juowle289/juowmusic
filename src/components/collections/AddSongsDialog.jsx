@@ -60,7 +60,7 @@ export default function AddSongsDialog({ collectionId, onClose }) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         className="fixed inset-0 z-[300] grid place-items-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm"
-        onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+        onPointerDown={(e) => e.target === e.currentTarget && onClose()}
       >
         <motion.div
           initial={{ opacity: 0, y: 24, scale: 0.97 }}
@@ -74,7 +74,7 @@ export default function AddSongsDialog({ collectionId, onClose }) {
         >
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="font-[family-name:var(--font-anton)] text-xl uppercase tracking-wide">Add songs{collection ? ` to ${collection.name}` : ''}</h2>
-            <button type="button" onClick={onClose} aria-label="Close" className="rounded-[2px] p-1 text-muted-foreground hover:text-foreground">
+            <button type="button" onClick={onClose} aria-label="Close" className="grid size-10 shrink-0 place-items-center rounded-[2px] text-muted-foreground hover:text-foreground">
               <X className="size-5" />
             </button>
           </div>
@@ -93,7 +93,7 @@ export default function AddSongsDialog({ collectionId, onClose }) {
                   setSource(id);
                   setPage(0);
                 }}
-                className={cn('h-8 rounded-full border px-3 text-xs transition-colors', source === id ? 'border-juow-accent bg-juow-accent/10 text-juow-accent' : 'border-border text-muted-foreground hover:text-foreground')}
+                className={cn('h-10 rounded-full border px-4 text-xs transition-colors sm:h-8 sm:px-3', source === id ? 'border-juow-accent bg-juow-accent/10 text-juow-accent' : 'border-border text-muted-foreground hover:text-foreground')}
               >
                 {label}
               </button>
@@ -114,15 +114,15 @@ export default function AddSongsDialog({ collectionId, onClose }) {
             />
           </div>
 
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.ul
-              key={`${source}-${current}-${needle}`}
-              initial={{ opacity: 0, x: 12 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -12 }}
-              transition={{ duration: 0.18 }}
-              className="mt-3 divide-y divide-border rounded-[4px] border border-border"
-            >
+          {/* Enter-only fade: an exit animation would empty the list and make the dialog shrink and
+              grow on every page change. */}
+          <motion.ul
+            key={`${source}-${current}`}
+            initial={{ opacity: 0, x: 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.18 }}
+            className="mt-3 divide-y divide-border rounded-[4px] border border-border"
+          >
               {rows.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted-foreground">{source === 'imports' ? 'Nothing playable in My imports yet.' : 'No songs match.'}</li>}
               {rows.map((t) => {
                 const already = have.has(t.slug);
@@ -138,8 +138,7 @@ export default function AddSongsDialog({ collectionId, onClose }) {
                   </li>
                 );
               })}
-            </motion.ul>
-          </AnimatePresence>
+          </motion.ul>
 
           <Pager page={current} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} />
 

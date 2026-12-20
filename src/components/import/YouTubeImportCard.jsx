@@ -126,7 +126,7 @@ export default function YouTubeImportCard({ onPlay }) {
     try {
       text = (await navigator.clipboard.readText()).trim();
     } catch {
-      setError('The browser did not let this page read the clipboard. Click the box, press Ctrl+V, then Enter.');
+      setError('The browser did not let this page read the clipboard. Paste the link into the box (Ctrl+V, or long-press and choose Paste on a phone), then press Enter.');
       inputRef.current?.focus();
       return;
     }
@@ -143,13 +143,13 @@ export default function YouTubeImportCard({ onPlay }) {
   const [chipText, chipTone] = LYRICS_CHIP[lyrics];
 
   return (
-    <section className="rounded-[4px] border border-page-fg/15 bg-page-fg/[0.04] p-5">
+    <section className="rounded-[4px] border border-page-fg/15 bg-page-fg/[0.04] p-4 sm:p-5">
       <h2 className="font-[family-name:var(--font-anton)] text-2xl uppercase tracking-wide text-juow-soft">From YouTube</h2>
       <p className="mt-1 text-sm text-juow-soft/55">Paste a video, a public playlist, or a YouTube Music album / playlist. Title, cover and length come from YouTube; lyrics from LRCLIB. A <code className="rounded bg-page-fg/10 px-1">?t=90</code> start time in a video link is kept.</p>
 
-      <form onSubmit={lookUp} className="mt-4 flex gap-2">
+      <form onSubmit={lookUp} className="mt-4 flex flex-col gap-2 sm:flex-row">
         <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} placeholder="YouTube / YouTube Music: video, album or playlist link" aria-label="YouTube link" className={field} />
-        <button type="button" onClick={pasteAndLookUp} disabled={busy} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[4px] bg-juow-accent px-4 text-xs font-semibold uppercase tracking-wider text-black transition-colors hover:bg-juow-accent/85 disabled:opacity-40">
+        <button type="button" onClick={pasteAndLookUp} disabled={busy} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[4px] bg-juow-accent px-4 text-xs font-semibold uppercase tracking-wider text-black transition-colors hover:bg-juow-accent/85 disabled:opacity-40">
           {busy ? <Loader2 className="size-4 animate-spin" /> : <ClipboardPaste className="size-4" />} Paste and look up
         </button>
       </form>

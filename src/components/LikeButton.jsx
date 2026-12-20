@@ -1,14 +1,13 @@
 import { Heart } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { useAuthModal } from '@/context/AuthModalContext';
 import { useLikesStore } from '@/stores/useLikesStore';
 import { cn } from '@/lib/utils';
 
 /** Heart toggle that adds/removes a song from the signed-in account's "Liked
- * songs" playlist. Signed-out visitors are sent to /login. */
+ * songs" playlist. Signed-out visitors get the Log in popup. */
 export default function LikeButton({ slug, className, size = 'size-6' }) {
-  const navigate = useNavigate();
-  const location = useLocation();
+  const { openAuth } = useAuthModal();
   const { user } = useAuth();
   const liked = useLikesStore((s) => s.likedSlugs.includes(slug));
   const toggleLike = useLikesStore((s) => s.toggleLike);
@@ -17,7 +16,7 @@ export default function LikeButton({ slug, className, size = 'size-6' }) {
     e.preventDefault();
     e.stopPropagation();
     if (!user) {
-      navigate('/login', { state: { from: location.pathname } });
+      openAuth('login');
       return;
     }
     toggleLike(slug);

@@ -1,15 +1,14 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import AppLayout from '@/layouts/AppLayout';
-import AuthLayout from '@/layouts/AuthLayout';
 import HomePage from '@/pages/HomePage';
-import LoginPage from '@/pages/LoginPage';
-import SignupPage from '@/pages/SignupPage';
 import LyricPage from '@/pages/LyricPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import LegalPage from '@/pages/LegalPage';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import MusicLoader from '@/components/MusicLoader';
+import AuthModal from '@/components/auth/AuthModal';
+import { AuthModalProvider, useAuthModal } from '@/context/AuthModalContext';
 
 // Code-split the heaviest pages: ArtistPage (large per-artist JSON payloads)
 // and ProfilePage (pulls in recharts, which is a sizeable chart library that
@@ -40,7 +39,7 @@ const AdminAuditLog = lazy(() => import('@/pages/admin/AdminAuditLog'));
 
 function LazyFallback() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-black">
+    <div className="flex min-h-dvh items-center justify-center bg-black">
       <MusicLoader />
     </div>
   );
@@ -61,9 +60,20 @@ function ImportRedirect() {
   return <Navigate to={`/profile?tab=import${search ? `&${search.slice(1)}` : ''}`} replace />;
 }
 
+/** Log in / Sign up are a popup now, not pages. The old /login and /signup URLs (bookmarks, links
+ * from elsewhere in the app) still work: they go to the home page and open the popup. */
+function AuthRedirect({ view }) {
+  const { openAuth } = useAuthModal();
+  useEffect(() => {
+    openAuth(view);
+  }, [openAuth, view]);
+  return <Navigate to="/" replace />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
+      <AuthModalProvider>
       <RoutedBoundary>
       <Routes>
         <Route element={<AppLayout />}>
@@ -108,10 +118,8 @@ export default function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
-        <Route element={<AuthLayout />}>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/signup" element={<SignupPage />} />
-        </Route>
+        <Route path="/login" element={<AuthRedirect view="login" />} />
+        <Route path="/signup" element={<AuthRedirect view="signup" />} />
 
         <Route
           path="/tools/lyric-sync/:slug"
@@ -145,6 +153,8 @@ export default function App() {
         </Route>
       </Routes>
       </RoutedBoundary>
+      <AuthModal />
+      </AuthModalProvider>
     </BrowserRouter>
   );
 }

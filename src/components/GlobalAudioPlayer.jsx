@@ -825,7 +825,7 @@ export default function GlobalAudioPlayer() {
                 inert={docked || undefined}
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}
                 className={cn(
-                  "fixed inset-x-3 bottom-3 z-50 flex h-[4.5rem] items-center gap-1.5 rounded-[2px] border border-ui-fg/15 bg-ui/85 p-0 pr-1 shadow-[0_8px_28px_rgba(0,0,0,0.16)] backdrop-blur-2xl sm:inset-x-[10%] sm:bottom-[6%] sm:h-[4.25rem] sm:gap-3 sm:rounded-[2px] sm:border-ui-fg/30 sm:bg-ui/75 sm:p-0 sm:pr-2 sm:shadow-[0.1em_0.2em_0.8em_rgba(0,0,0,0.25)] [html.glass_&]:border-white/25 [html.glass_&]:bg-white/[0.16] [html.glass_&]:text-white [html.glass_&]:shadow-[0_8px_32px_rgba(0,0,0,0.4)] [html.glass_&]:backdrop-blur-2xl sm:[html.glass_&]:border-white/25 sm:[html.glass_&]:bg-white/[0.16]",
+                  "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 flex h-[4.5rem] items-center gap-1.5 rounded-[2px] border border-ui-fg/15 bg-ui/85 p-0 pr-1 shadow-[0_8px_28px_rgba(0,0,0,0.16)] backdrop-blur-2xl sm:inset-x-[10%] sm:bottom-[6%] sm:h-[4.25rem] sm:gap-3 sm:rounded-[2px] sm:border-ui-fg/30 sm:bg-ui/75 sm:p-0 sm:pr-2 sm:shadow-[0.1em_0.2em_0.8em_rgba(0,0,0,0.25)] [html.glass_&]:border-white/25 [html.glass_&]:bg-white/[0.16] [html.glass_&]:text-white [html.glass_&]:shadow-[0_8px_32px_rgba(0,0,0,0.4)] [html.glass_&]:backdrop-blur-2xl sm:[html.glass_&]:border-white/25 sm:[html.glass_&]:bg-white/[0.16]",
                   NO_CALLOUT,
                   docked && "pointer-events-none",
                 )}
@@ -1026,7 +1026,7 @@ export default function GlobalAudioPlayer() {
                           isPlaying={isPlaying}
                           playAt={playAt}
                           reorderQueue={reorderQueue}
-                          className="max-h-[50vh] shadow-2xl"
+                          className="max-h-[50dvh] shadow-2xl"
                         />
                       </motion.div>
                     )}
@@ -1072,7 +1072,7 @@ export default function GlobalAudioPlayer() {
                   onClick={() => setDock(true)}
                   aria-label="Hide player"
                   title="Hide player (music keeps playing)"
-                  className="shrink-0 rounded-full p-1.5 text-ui-fg/60 transition-colors hover:text-ui-fg"
+                  className="grid size-9 shrink-0 place-items-center rounded-full text-ui-fg/60 transition-colors hover:text-ui-fg"
                 >
                   <X className="size-5" />
                 </button>
@@ -1093,7 +1093,7 @@ export default function GlobalAudioPlayer() {
                 animate={{ x: 0 }}
                 exit={{ x: "-100%" }}
                 transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                className="fixed bottom-3 left-0 z-50 grid h-[4.5rem] w-6 place-items-center rounded-r-[4px] border border-l-0 border-ui-fg/25 bg-ui/85 text-ui-fg shadow-lg backdrop-blur-2xl transition-colors hover:bg-ui sm:bottom-[6%] sm:h-[4.25rem] [html.glass_&]:border-white/25 [html.glass_&]:bg-white/[0.16] [html.glass_&]:text-white"
+                className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-0 z-50 grid h-[4.5rem] w-6 place-items-center rounded-r-[4px] border border-l-0 border-ui-fg/25 bg-ui/85 text-ui-fg shadow-lg backdrop-blur-2xl transition-colors hover:bg-ui sm:bottom-[6%] sm:h-[4.25rem] [html.glass_&]:border-white/25 [html.glass_&]:bg-white/[0.16] [html.glass_&]:text-white"
               >
                 <ChevronRight className="size-4" />
               </motion.button>
@@ -1116,7 +1116,7 @@ export default function GlobalAudioPlayer() {
                   backgroundPosition: "center",
                 }}
                 className={cn(
-                  "fixed inset-0 z-[110] flex flex-col items-center justify-end gap-6 bg-black px-4 pb-16 pt-24 text-white sm:px-6",
+                  "fixed inset-0 z-[110] flex flex-col items-center justify-end gap-6 bg-black px-4 pb-[max(4rem,calc(1.5rem+env(safe-area-inset-bottom)))] pt-[calc(6rem+env(safe-area-inset-top))] text-white sm:px-6",
                   NO_CALLOUT,
                 )}
               >
@@ -1138,7 +1138,7 @@ export default function GlobalAudioPlayer() {
                       toggleMini();
                   }}
                   aria-label="Exit full screen"
-                  className="absolute right-4 top-4 text-white/80 hover:text-white sm:right-6 sm:top-6"
+                  className="absolute right-1 top-[calc(0.5rem+env(safe-area-inset-top))] grid size-11 place-items-center text-white/80 hover:text-white"
                 >
                   <Shrink className="size-5 sm:size-6" />
                 </button>
@@ -1149,7 +1149,7 @@ export default function GlobalAudioPlayer() {
                   disabled={starting}
                   aria-label="Start a listening party"
                   title="Start a listening party"
-                  className="absolute right-28 top-4 text-white/80 transition-colors hover:text-white disabled:opacity-50 sm:right-40 sm:top-6"
+                  className="absolute right-[8.5rem] top-[calc(0.5rem+env(safe-area-inset-top))] grid size-11 place-items-center text-white/80 transition-colors hover:text-white disabled:opacity-50"
                 >
                   <Users className="size-5 sm:size-6" />
                 </button>
@@ -1165,7 +1165,7 @@ export default function GlobalAudioPlayer() {
                   aria-pressed={crossfadeEnabled}
                   title={crossfadeEnabled ? "Crossfade: on" : "Crossfade: off"}
                   className={cn(
-                    "absolute right-20 top-4 transition-colors sm:right-28 sm:top-6",
+                    "absolute right-[5.75rem] top-[calc(0.5rem+env(safe-area-inset-top))] grid size-11 place-items-center transition-colors",
                     crossfadeEnabled
                       ? "text-juow-accent"
                       : "text-white/60 hover:text-white",
@@ -1179,7 +1179,7 @@ export default function GlobalAudioPlayer() {
                   onClick={() => setQueueOpen((v) => !v)}
                   aria-label="Toggle queue"
                   className={cn(
-                    "absolute right-12 top-4 transition-colors sm:right-16 sm:top-6",
+                    "absolute right-[3rem] top-[calc(0.5rem+env(safe-area-inset-top))] grid size-11 place-items-center transition-colors",
                     queueOpen
                       ? "text-juow-accent"
                       : "text-white/80 hover:text-white",
@@ -1265,7 +1265,7 @@ export default function GlobalAudioPlayer() {
                         isPlaying={isPlaying}
                         playAt={playAt}
                         reorderQueue={reorderQueue}
-                        className="max-h-[40vh]"
+                        className="max-h-[40dvh]"
                       />
                     </motion.div>
                   )}

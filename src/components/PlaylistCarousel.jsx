@@ -121,6 +121,8 @@ export default function PlaylistCarousel({
   const rotationRef = useRef(initialAngle);
   const velocityRef = useRef(0); // degrees/second
   const hoveredRef = useRef(false);
+  // Off-screen the ring is a pure waste of frames: the rAF loop below idles until it is visible again.
+  const inViewRef = useRef(true);
   const draggingRef = useRef(false);
   const momentumActiveRef = useRef(false);
   const lastPointerX = useRef(0);
@@ -144,6 +146,16 @@ export default function PlaylistCarousel({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(([entry]) => {
+      inViewRef.current = entry.isIntersecting;
+    });
+    io.observe(el);
+    return () => io.disconnect();
   }, []);
 
   // Track the ACTUAL rendered width of a card (renderItem's own markup sets
@@ -208,8 +220,14 @@ export default function PlaylistCarousel({
     };
 
     const tick = (now) => {
-      const dt = (now - last) / 1000;
+      // Clamped so returning to a backgrounded tab doesn't make the ring jump.
+      const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
+
+      if (!inViewRef.current) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
 
       if (draggingRef.current) {
         // Rotation is written directly by the pointermove handler while a
