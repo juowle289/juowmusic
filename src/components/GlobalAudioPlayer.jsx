@@ -4,10 +4,11 @@ import { isYouTubeSong } from "@/lib/partySong";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Play, Pause, SkipBack, SkipForward, Expand, Shrink, ListMusic, Blend, Users, X, ChevronRight } from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, Expand, Shrink, ListMusic, Blend, Users, X, ChevronRight, MicVocal, VolumeX } from "lucide-react";
 import VinylDisc from "@/components/VinylDisc";
 import Waveform from "@/components/Waveform";
 import QueuePanel from "@/components/QueuePanel";
+import FullscreenLyrics from "@/components/FullscreenLyrics";
 import useWaveform from "@/hooks/useWaveform";
 import useAudioEngine from "@/hooks/useAudioEngine";
 import useLoudnessGain from "@/hooks/useLoudness";
@@ -18,8 +19,8 @@ import { handleImageError } from "@/lib/imageFallback";
 import { artists } from "@/data/songs";
 
 const SEEK_STEP = 5; // seconds, for the ArrowLeft/ArrowRight shortcuts
-const BAR_COUNT = 9;
-const BAR_COUNT_FULLSCREEN = 14;
+// Shown in place of the seek bar for a song that has no MP3 yet.
+const NO_AUDIO_TEXT = "No audio for this song yet";
 const MINIMIZE_HOLD_MS = 500; // hold the cover/title block this long to collapse into the vinyl
 // The bright circle only starts growing after this short delay, so an ordinary
 // click on the title/artist links does not flash it. Total time from press
@@ -149,61 +150,13 @@ function isTypingTarget(el) {
   return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
 }
 
-/** Live-updating equalizer bars driven by the audio engine's shared AnalyserNode. */
-function Visualizer({
-  getAnalyser,
-  isPlaying,
-  barCount = BAR_COUNT,
-  className,
-}) {
-  const barRefs = useRef([]);
-  const rafRef = useRef(null);
-
-  useEffect(() => {
-    if (!isPlaying) {
-      cancelAnimationFrame(rafRef.current);
-      barRefs.current.forEach(
-        (el) => el && (el.style.transform = "scaleY(0.18)"),
-      );
-      return undefined;
-    }
-
-    const analyser = getAnalyser();
-    if (!analyser) return undefined;
-
-    const data = new Uint8Array(analyser.frequencyBinCount);
-    const bucket = Math.max(1, Math.floor(data.length / barCount));
-
-    const loop = () => {
-      analyser.getByteFrequencyData(data);
-      for (let i = 0; i < barCount; i++) {
-        let sum = 0;
-        for (let j = 0; j < bucket; j++) sum += data[i * bucket + j];
-        const level = sum / bucket / 255;
-        const el = barRefs.current[i];
-        if (el) el.style.transform = `scaleY(${Math.max(0.12, level)})`;
-      }
-      rafRef.current = requestAnimationFrame(loop);
-    };
-    rafRef.current = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying, getAnalyser, barCount]);
-
+/** Stands in for the seek bar and the times when the song has no audio file yet. */
+function NoAudioNotice({ className }) {
   return (
-    <div
-      className={cn("flex h-3 shrink-0 items-end gap-[3px]", className)}
-      aria-hidden
-    >
-      {Array.from({ length: barCount }, (_, i) => (
-        <span
-          key={i}
-          ref={(el) => (barRefs.current[i] = el)}
-          className="h-full w-[3px] origin-bottom rounded-full bg-ui-fg/70 transition-transform duration-75"
-          style={{ transform: "scaleY(0.18)" }}
-        />
-      ))}
-    </div>
+    <p role="status" className={cn("flex min-w-0 items-center justify-center gap-1.5 text-xs text-ui-fg/60", className)}>
+      <VolumeX className="size-3.5 shrink-0" />
+      <span className="truncate">{NO_AUDIO_TEXT}</span>
+    </p>
   );
 }
 
@@ -328,9 +281,37 @@ export default function GlobalAudioPlayer() {
   // A YouTube song is played by YouTube's own iframe (components/party/PartyYouTube),
   // not by the <audio> engine: this component only keeps the engine quiet for it.
   const isYouTube = isYouTubeSong(currentSong);
+  // A song with no MP3 (a catalogue entry that has none yet, or a YouTube import) still gets the
+  // player - cover, title, lyrics - with a notice where the seek bar would be.
+  const noAudio = Boolean(currentSong) && !currentSong.audioSrc;
+  // Nothing to play anywhere, not even a YouTube video: no Play, and no listening party either.
+  // (A YouTube song is played by the room's own YouTube player, so its party button stays on.)
+  const silent = noAudio && !isYouTube;
+  // Skipping only makes sense inside a playlist of your own. A signed-out visitor has none (the
+  // queue is just the catalogue), so they get no skip buttons, no auto-advance and no crossfade.
+  const canSkip = Boolean(user);
+  // A listening party keeps advancing its own queue whoever hosts it, signed in or not.
+  const canAdvance = canSkip || location.pathname.startsWith("/party/");
 
   const [isFullscreen, setFullscreen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
+  // Lyrics above the title in full screen (the MicVocal button). The choice is remembered.
+  const [lyricsOn, setLyricsOn] = useState(() => {
+    try {
+      return localStorage.getItem("juow-fs-lyrics") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleLyrics = () => {
+    const next = !lyricsOn;
+    setLyricsOn(next);
+    try {
+      localStorage.setItem("juow-fs-lyrics", next ? "1" : "0");
+    } catch {
+      /* private mode: just not remembered */
+    }
+  };
 
   // Press-and-hold (2s) on the cover/title block collapses the bar into the
   // vinyl. While held, a bright circle grows from the block's centre until it
@@ -462,7 +443,7 @@ export default function GlobalAudioPlayer() {
   const dragState = useRef(null);
 
   const nextTrack =
-    playlistIndex >= 0 && playlistIndex < playlist.length - 1
+    canAdvance && playlistIndex >= 0 && playlistIndex < playlist.length - 1
       ? playlist[playlistIndex + 1]
       : null;
   const activeGain = useLoudnessGain(currentSong?.audioSrc);
@@ -503,7 +484,7 @@ export default function GlobalAudioPlayer() {
         engineRef.current.play();
         return;
       }
-      if (playlistIndex < playlist.length - 1) next();
+      if (canAdvance && playlistIndex < playlist.length - 1) next();
       else setPlaying(false);
     },
     onAutoAdvance: next,
@@ -556,6 +537,11 @@ export default function GlobalAudioPlayer() {
       engine.pause(); // whatever MP3 was playing gives way to the video
       return;
     }
+    if (silent) {
+      engine.pause(); // no MP3 for this song: nothing to load, nothing to play
+      setPlaying(false);
+      return;
+    }
     engine.loadTrack(currentSong, { autoplay: isPlaying });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentSong?.slug]);
@@ -563,6 +549,10 @@ export default function GlobalAudioPlayer() {
   useEffect(() => {
     if (!currentSong) return;
     if (isYouTube) return; // the YouTube player follows isPlaying itself
+    if (silent) {
+      if (isPlaying) setPlaying(false);
+      return;
+    }
     if (isPlaying) engine.play();
     else engine.pause();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -577,6 +567,10 @@ export default function GlobalAudioPlayer() {
   // LyricPage, which has no ref to the actual <audio> elements).
   useEffect(() => {
     if (!seekRequest) return;
+    if (silent) {
+      consumeSeekRequest();
+      return;
+    }
     if (isYouTube) ytBridge.seek(seekRequest.time, currentSong.videoId);
     else engine.seek(seekRequest.time);
     seek(seekRequest.time);
@@ -708,7 +702,7 @@ export default function GlobalAudioPlayer() {
   const partyActive = location.pathname.startsWith("/party/");
 
   const handleStartParty = async () => {
-    if (!currentSong || starting || partyActive) return;
+    if (!currentSong || starting || partyActive || silent) return;
     setStarting(true);
     try {
       const { createParty } = await import("@/lib/party");
@@ -733,8 +727,10 @@ export default function GlobalAudioPlayer() {
     <button
       type="button"
       onClick={togglePlay}
+      disabled={noAudio}
+      title={noAudio ? NO_AUDIO_TEXT : undefined}
       aria-label={isPlaying ? "Pause" : "Play"}
-      className={cn("grid place-items-center text-black", size, className)}
+      className={cn("grid place-items-center text-black disabled:opacity-40", size, className)}
     >
       {isPlaying ? (
         <Pause className={cn(icon, "fill-current")} />
@@ -765,7 +761,7 @@ export default function GlobalAudioPlayer() {
         preload="metadata"
         crossOrigin="anonymous"
       />
-      {currentSong && !isYouTube && (
+      {currentSong && (
         <>
           <AnimatePresence mode="popLayout">
             {isMini ? (
@@ -909,66 +905,83 @@ export default function GlobalAudioPlayer() {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-                  <button
-                    type="button"
-                    onClick={prev}
-                    disabled={!canPrev}
-                    aria-label="Previous track"
-                    className="hidden size-8 place-items-center text-ui-fg disabled:opacity-30 sm:grid"
-                  >
-                    <SkipBack className="size-4 fill-current" />
-                  </button>
+                  {canSkip && (
+                    <button
+                      type="button"
+                      onClick={prev}
+                      disabled={!canPrev}
+                      aria-label="Previous track"
+                      className="hidden size-8 place-items-center text-ui-fg disabled:opacity-30 sm:grid"
+                    >
+                      <SkipBack className="size-4 fill-current" />
+                    </button>
+                  )}
                   <PlayButton
                     size="size-10 sm:size-9"
                     className="rounded-full bg-juow-accent shadow-sm transition-transform active:scale-95 sm:bg-transparent sm:text-ui-fg sm:shadow-none"
                   />
-                  <button
-                    type="button"
-                    onClick={next}
-                    disabled={!canNext}
-                    aria-label="Next track"
-                    className="hidden size-8 place-items-center text-ui-fg disabled:opacity-30 sm:grid"
-                  >
-                    <SkipForward className="size-4 fill-current" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={next}
-                    disabled={!canNext}
-                    aria-label="Next track"
-                    className="grid size-9 place-items-center rounded-full text-ui-fg/60 transition-colors active:bg-ui-fg/5 disabled:opacity-30 sm:hidden"
-                  >
-                    <SkipForward className="size-4 fill-current" />
-                  </button>
+                  {canSkip && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={next}
+                        disabled={!canNext}
+                        aria-label="Next track"
+                        className="hidden size-8 place-items-center text-ui-fg disabled:opacity-30 sm:grid"
+                      >
+                        <SkipForward className="size-4 fill-current" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={next}
+                        disabled={!canNext}
+                        aria-label="Next track"
+                        className="grid size-9 place-items-center rounded-full text-ui-fg/60 transition-colors active:bg-ui-fg/5 disabled:opacity-30 sm:hidden"
+                      >
+                        <SkipForward className="size-4 fill-current" />
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 {/* Shared width for time/SeekBar/time - a single row now, no bars underneath. */}
-                <div className="hidden min-w-0 flex-1 items-center gap-3 sm:flex">
-                  <span className="hidden w-10 shrink-0 text-xs tabular-nums text-ui-fg/70 sm:inline">
-                    {formatTime(currentTime)}
-                  </span>
-                  <SeekBar
-                    value={progress}
-                    onChange={handleSeekChange}
-                    onCommit={handleSeekCommit}
-                    waveform={waveformBars}
-                    waveformLoading={waveformLoading}
-                    mutedColor={onDark ? "rgba(255,255,255,0.3)" : undefined}
-                    playedColor={onDark ? "#ffffff" : undefined}
-                  />
-                  <span className="hidden w-10 shrink-0 text-right text-xs tabular-nums text-ui-fg/70 sm:inline">
-                    -{formatTime(remaining)}
-                  </span>
-                </div>
+                {noAudio ? (
+                  <>
+                    <div className="hidden min-w-0 flex-1 items-center sm:flex">
+                      <NoAudioNotice className="w-full" />
+                    </div>
+                    <NoAudioNotice className="pointer-events-none absolute inset-x-2 bottom-0.5 text-[0.65rem] sm:hidden" />
+                  </>
+                ) : (
+                  <>
+                    <div className="hidden min-w-0 flex-1 items-center gap-3 sm:flex">
+                      <span className="hidden w-10 shrink-0 text-xs tabular-nums text-ui-fg/70 sm:inline">
+                        {formatTime(currentTime)}
+                      </span>
+                      <SeekBar
+                        value={progress}
+                        onChange={handleSeekChange}
+                        onCommit={handleSeekCommit}
+                        waveform={waveformBars}
+                        waveformLoading={waveformLoading}
+                        mutedColor={onDark ? "rgba(255,255,255,0.3)" : undefined}
+                        playedColor={onDark ? "#ffffff" : undefined}
+                      />
+                      <span className="hidden w-10 shrink-0 text-right text-xs tabular-nums text-ui-fg/70 sm:inline">
+                        -{formatTime(remaining)}
+                      </span>
+                    </div>
 
-                <div className="absolute inset-x-1.5 bottom-0 sm:hidden">
-                  <SeekBar
-                    value={progress}
-                    onChange={handleSeekChange}
-                    onCommit={handleSeekCommit}
-                    compact
-                  />
-                </div>
+                    <div className="absolute inset-x-1.5 bottom-0 sm:hidden">
+                      <SeekBar
+                        value={progress}
+                        onChange={handleSeekChange}
+                        onCommit={handleSeekCommit}
+                        compact
+                      />
+                    </div>
+                  </>
+                )}
                 {/* Crossfade toggle - same control as the full-screen view's
                 Blend icon (see below), just also reachable without going
                 full-screen. Amber when on (the default), plain when off. */}
@@ -1036,7 +1049,7 @@ export default function GlobalAudioPlayer() {
                 <button
                   type="button"
                   onClick={handleStartParty}
-                  disabled={starting}
+                  disabled={starting || silent}
                   aria-label="Start a listening party"
                   aria-pressed={partyActive}
                   aria-busy={starting}
@@ -1146,7 +1159,7 @@ export default function GlobalAudioPlayer() {
                 <button
                   type="button"
                   onClick={handleStartParty}
-                  disabled={starting}
+                  disabled={starting || silent}
                   aria-label="Start a listening party"
                   title="Start a listening party"
                   className="absolute right-[8.5rem] top-[calc(0.5rem+env(safe-area-inset-top))] grid size-11 place-items-center text-white/80 transition-colors hover:text-white disabled:opacity-50"
@@ -1188,6 +1201,37 @@ export default function GlobalAudioPlayer() {
                   <ListMusic className="size-5 sm:size-6" />
                 </button>
 
+                <button
+                  type="button"
+                  onClick={toggleLyrics}
+                  aria-label={lyricsOn ? "Hide lyrics" : "Show lyrics"}
+                  aria-pressed={lyricsOn}
+                  title={lyricsOn ? "Hide lyrics" : "Show lyrics"}
+                  className={cn(
+                    "absolute right-[11.25rem] top-[calc(0.5rem+env(safe-area-inset-top))] grid size-11 place-items-center transition-colors",
+                    lyricsOn ? "text-juow-accent" : "text-white/60 hover:text-white",
+                  )}
+                >
+                  <MicVocal className="size-5 sm:size-6" />
+                </button>
+
+                {/* Lyrics above the title. The queue panel takes their place while it is open. */}
+                {lyricsOn && !queueOpen && (
+                  <FullscreenLyrics
+                    song={currentSong}
+                    time={currentTime}
+                    duration={duration}
+                    onSeek={
+                      noAudio
+                        ? undefined
+                        : (t) => {
+                            engine.seek(t);
+                            seek(t);
+                          }
+                    }
+                  />
+                )}
+
                 <div className="text-center">
                   <p className="font-[family-name:var(--font-anton)] text-2xl sm:text-3xl">
                     {currentSong.songTitle}
@@ -1196,20 +1240,24 @@ export default function GlobalAudioPlayer() {
                 </div>
 
                 <div className="flex w-full max-w-md items-center justify-center gap-6">
-                  <button
-                    type="button"
-                    onClick={prev}
-                    disabled={!canPrev}
-                    aria-label="Previous track"
-                    className="grid size-10 place-items-center text-white disabled:opacity-30"
-                  >
-                    <SkipBack className="size-6 fill-current" />
-                  </button>
+                  {canSkip && (
+                    <button
+                      type="button"
+                      onClick={prev}
+                      disabled={!canPrev}
+                      aria-label="Previous track"
+                      className="grid size-10 place-items-center text-white disabled:opacity-30"
+                    >
+                      <SkipBack className="size-6 fill-current" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={togglePlay}
+                    disabled={noAudio}
+                    title={noAudio ? NO_AUDIO_TEXT : undefined}
                     aria-label={isPlaying ? "Pause" : "Play"}
-                    className="grid size-16 place-items-center rounded-full bg-white text-black"
+                    className="grid size-16 place-items-center rounded-full bg-white text-black disabled:opacity-40"
                   >
                     {isPlaying ? (
                       <Pause className="size-7 fill-current" />
@@ -1217,38 +1265,39 @@ export default function GlobalAudioPlayer() {
                       <Play className="size-7 fill-current" />
                     )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={next}
-                    disabled={!canNext}
-                    aria-label="Next track"
-                    className="grid size-10 place-items-center text-white disabled:opacity-30"
-                  >
-                    <SkipForward className="size-6 fill-current" />
-                  </button>
+                  {canSkip && (
+                    <button
+                      type="button"
+                      onClick={next}
+                      disabled={!canNext}
+                      aria-label="Next track"
+                      className="grid size-10 place-items-center text-white disabled:opacity-30"
+                    >
+                      <SkipForward className="size-6 fill-current" />
+                    </button>
+                  )}
                 </div>
 
-                <div className="flex w-full max-w-md items-center gap-3">
-                  <span className="w-10 shrink-0 text-right text-xs tabular-nums text-white/70">
-                    {formatTime(currentTime)}
-                  </span>
-                  <SeekBar
-                    value={progress}
-                    onChange={handleSeekChange}
-                    onCommit={handleSeekCommit}
-                    dark
-                    waveform={waveformBars}
-                    waveformLoading={waveformLoading}
-                  />
-                  <span className="w-10 shrink-0 text-xs tabular-nums text-white/70">
-                    -{formatTime(remaining)}
-                  </span>
-                </div>
-                <Visualizer
-                  getAnalyser={engine.getAnalyser}
-                  isPlaying={isPlaying}
-                  barCount={BAR_COUNT_FULLSCREEN}
-                />
+                {noAudio ? (
+                  <NoAudioNotice className="w-full max-w-md text-sm text-white/70" />
+                ) : (
+                  <div className="flex w-full max-w-md items-center gap-3">
+                    <span className="w-10 shrink-0 text-right text-xs tabular-nums text-white/70">
+                      {formatTime(currentTime)}
+                    </span>
+                    <SeekBar
+                      value={progress}
+                      onChange={handleSeekChange}
+                      onCommit={handleSeekCommit}
+                      dark
+                      waveform={waveformBars}
+                      waveformLoading={waveformLoading}
+                    />
+                    <span className="w-10 shrink-0 text-xs tabular-nums text-white/70">
+                      -{formatTime(remaining)}
+                    </span>
+                  </div>
+                )}
 
                 <AnimatePresence>
                   {queueOpen && (

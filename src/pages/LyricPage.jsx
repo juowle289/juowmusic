@@ -130,7 +130,7 @@ export default function LyricPage() {
    * block as plain, non-interactive text rather than a misleading
    * click-that-does-nothing. */
   const handleLyricClick = (event) => {
-    if (!hasLineTimestamps || !lyricRef.current) return;
+    if (!hasLineTimestamps || !lyricRef.current || !song.audioSrc) return;
     const lineIndex = findClickedLineIndex(lyricRef.current, event.target);
     if (lineIndex === null) return;
     const time = song.lineTimestamps[lineIndex];

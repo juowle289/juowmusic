@@ -19,6 +19,7 @@ import AlbumsField from '@/components/admin/AlbumsField';
 import TopTrackField from '@/components/admin/TopTrackField';
 import LinksField from '@/components/admin/LinksField';
 import FanbaseField from '@/components/admin/FanbaseField';
+import { ArtistAutofill } from '@/components/admin/MetadataAutofill';
 import { cn } from '@/lib/utils';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 import useUnsavedChanges from '@/hooks/useUnsavedChanges';
@@ -383,6 +384,8 @@ function ArtistFormInner({ id }) {
               />
             </Field>
           </div>
+
+          <ArtistAutofill name={form.displayName} form={form} onApply={(patch) => setForm((f) => ({ ...f, ...patch }))} />
 
           {!isNew && (
             <div className="rounded-[2px] border border-border bg-muted/20 p-3">
