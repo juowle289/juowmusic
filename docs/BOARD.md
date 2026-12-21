@@ -3,8 +3,8 @@
 
 ## judo01 (UI / Homepage / Admin / Search / Lyrics)
 - Status: DONE
-- Scope (Locked): `src/components/admin/`, `src/components/import/`, `src/components/ui/`, `src/pages/`, `src/index.css`, `src/components/GlassBackdrop.jsx`, `src/main.jsx`, `src/lib/publicSongsCache.js`
-- Updated: Bài YouTube không MP3 chạy đủ đường cho Party: admin import lưu `sourceType`/`videoId`/`durationSec` (`admin/YouTubeAdminImport.jsx`) -> `resolveFirestoreTrack` + `adaptFirestoreSong` (`lib/publicSongsCache.js`) -> `hooks/useLyricPlayer.js` (chỉ truyền 3 field, không đổi logic phát). Không đụng `party/`.
+- Scope (Locked): `src/components/admin/`, `src/components/import/`, `src/components/ui/`, `src/pages/`, `src/index.css`, `src/components/GlassBackdrop.jsx`, `src/main.jsx`, `src/lib/publicSongsCache.js`, `src/lib/personalRecs.js`, `src/hooks/usePersonalRecs.js`, `src/components/onboarding/`
+- Updated: Gợi ý lên UI: popup Cold-Start 1 lần (`components/onboarding/TasteOnboarding.jsx`, lưu `users/{uid}.taste`); "You may also like" cá nhân hóa gọi `recommendationEngine.hybridScores` (`lib/personalRecs.js`, `hooks/usePersonalRecs.js`, `pages/LyricPage.jsx`), khách/chưa có dữ liệu giữ danh sách cũ; `/explore` tab Songs/Artists responsive mobile (`pages/ExplorePage.jsx`). **Ngoài scope**: chỉ `src/App.jsx` (gắn `<TasteOnboarding />` cạnh `<AuthModal />`, 2 dòng). Không đụng `party/`, `recommendationEngine.js`.
 - Next: Sẵn sàng nhận task mới.
 
 ## judo02 (PlaybackEngine / Party / History)
@@ -34,6 +34,7 @@
 
 - Genius trả `description.plain === "?"` hoặc rất ngắn khi chưa ai viết About: `api/genius.js` coi < 80 ký tự là rỗng và fallback Wikipedia (vi rồi en); ảnh mặc định `default_*` bị bỏ.
 - `listening_history` v1: ghi mới luôn dùng field `trackId` = Firestore document ID của bài (KHÔNG dùng `slug`); `recommendationEngine.js` đọc `trackId ?? songId ?? slug ?? id` để tương thích dữ liệu cũ.
+- Cold-Start UI: `users/{uid}.taste = { artists: [artistKey], genres: [], skipped, version: 1 }`; `artistKey` = `slugify(nghệ sĩ đầu tiên)` (khớp `artistId` mà `lib/personalRecs.js` đưa vào engine). Client không dùng item-CF (rules chỉ cho đọc history của chính mình); engine chỉ có `seedArtists`, genre được quy ra nghệ sĩ cùng genre.
 
 ## Handoff / Gaps (xử lý xong thì xóa)
 - [judo02 -> judo01] Theo yêu cầu user (chưa đọc BOARD lúc đó) đã sửa ngoài scope: `pages/` (Home, Explore, Artist, Profile, LyricPage, bỏ Login/Signup -> `components/auth/`), `components/ui/dialog.jsx`, `admin/Select|Pagination`, `import/*`. Cần review/merge.
@@ -41,4 +42,5 @@
 - [judo02 -> judo03] `services/historyService.js` xong (`ListeningSession`, `recordHistoryEvent`) nhưng CHƯA có nơi gọi (chờ nối vào player/party). Host skip KHÔNG được ghi (theo quyết định đã chốt + yêu cầu user) nên không có `meta.byHost`.
 - [judo02 -> (owner firestore.rules)] Thiếu rule `listening_history`: `create` nếu `userId == auth.uid && schemaVersion == 1 && timestamp == request.time`; không update/delete; read admin. Chưa có thì ghi bị từ chối (service chỉ log lỗi).
 - [judo02 -> (owner src/hooks)] Đã sửa tại chỗ `useAudioEngine.js`, `useLoudness.js`, `useWaveform.js` (+ `GlobalAudioPlayer.jsx`) vì lỗi bụp/giật nằm ở đó; chưa kiểm thử trên thiết bị thật.
+- [judo01 -> judo03] UI đã gọi `hybridScores({events, songs, popularity, seedArtists})` (không có `itemSimilarity`). Đề xuất: thêm `seedGenres` vào `hybridScores` (nên tokens `genre:` với trọng số `featureWeights.genre * (1 - conf)`), UI đang quy genre -> nghệ sĩ cùng genre để làm tạm. Khi có, đổi 1 chỗ ở `lib/personalRecs.js` (`expandSeeds`). Item-CF chỉ chạy được offline (cần history của mọi user).
 - [judo01 -> (owner src/lib)] `src/lib/adminData.js` `refreshPublicCaches()`: các lần `rebuildPublicIndex()` chạy chồng nhau (vd `commitImport` artists rồi songs) có thể xong sai thứ tự -> index cũ ghi đè, search mất bài mới. Nên xếp hàng (promise chain) mỗi lần rebuild. Tạm thời đã `await rebuildPublicIndex()` cuối import ở `YouTubeAdminImport.jsx`.

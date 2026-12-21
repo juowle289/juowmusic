@@ -16,6 +16,7 @@ import useInlineStyle from "@/hooks/useInlineStyle";
 import useCoverPalette from "@/hooks/useCoverPalette";
 import useDocumentTitle from "@/hooks/useDocumentTitle";
 import useLyricPlayer from "@/hooks/useLyricPlayer";
+import usePersonalRecs from "@/hooks/usePersonalRecs";
 import { findClickedLineIndex } from "@/lib/lyricLines";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 import { useHeaderThemeStore } from "@/stores/useHeaderThemeStore";
@@ -111,6 +112,8 @@ export default function LyricPage() {
     return clearHeaderTheme;
   }, [hasSong, palette.solid, palette.isLight, setHeaderTheme, clearHeaderTheme]);
   useLyricPlayer(song);
+  // Signed-in with some history / taste: the engine's picks come first; everyone else keeps song.recommended.
+  const personalRecs = usePersonalRecs(song);
 
   // The vinyl behind the cover art should stay fully tucked out of sight
   // until this exact song is actually playing - only then does it slide
@@ -252,6 +255,14 @@ export default function LyricPage() {
       </main>
     );
   }
+
+  // Personal picks first, topped up with the usual same-artist / popular list (no duplicates); the
+  // song being read is never in either. Guests and brand-new accounts just get the usual list.
+  const isPersonalized = Boolean(personalRecs?.length);
+  const baseRecs = song.recommended ?? [];
+  const recs = isPersonalized
+    ? [...personalRecs, ...baseRecs.filter((r) => !personalRecs.some((p) => p.link === r.link))].slice(0, 5)
+    : baseRecs;
 
   return (
     <div className="lyric-page bg-detail">
@@ -419,10 +430,11 @@ export default function LyricPage() {
           </div>
 
           <aside className="h-fit w-full shrink-0 pt-[4%] md:sticky md:top-24 md:w-80">
-            <div className="mb-0 rounded-t-[2px] bg-detail-fg py-2 text-center text-lg text-detail">
+            <div className="mb-0 rounded-t-[2px] bg-detail-fg py-2 text-center text-lg leading-tight text-detail">
               You may also like
+              {isPersonalized && <span className="block text-[0.7rem] font-normal opacity-70">Picked for you</span>}
             </div>
-            {song.recommended.map((rec) => (
+            {recs.map((rec) => (
               <Link
                 to={rec.link}
                 key={rec.link || rec.title}
