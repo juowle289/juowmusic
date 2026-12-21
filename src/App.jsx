@@ -8,6 +8,7 @@ import LegalPage from '@/pages/LegalPage';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import MusicLoader from '@/components/MusicLoader';
 import AuthModal from '@/components/auth/AuthModal';
+import TasteOnboarding from '@/components/onboarding/TasteOnboarding';
 import { AuthModalProvider, useAuthModal } from '@/context/AuthModalContext';
 
 // Code-split the heaviest pages: ArtistPage (large per-artist JSON payloads)
@@ -154,6 +155,7 @@ export default function App() {
       </Routes>
       </RoutedBoundary>
       <AuthModal />
+      <TasteOnboarding />
       </AuthModalProvider>
     </BrowserRouter>
   );

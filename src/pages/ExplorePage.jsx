@@ -91,7 +91,7 @@ function ArtistTile({ artist, countryName }) {
       <img src={artist.img} alt="" loading="lazy" onError={handleImageError} className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
       <div className="absolute inset-x-0 bottom-0 p-3">
-        <h3 className="truncate font-[family-name:var(--font-anton)] text-xl tracking-wide text-white">{artist.name}</h3>
+        <h3 className="truncate font-[family-name:var(--font-anton)] text-lg tracking-wide text-white sm:text-xl">{artist.name}</h3>
         <p className="truncate text-xs text-white/70">{[artist.genre, countryName].filter(Boolean).join(' · ')}</p>
       </div>
       {!artist.to && <span className="absolute right-2 top-2 rounded-[2px] bg-black/70 px-1.5 py-0.5 text-[0.65rem] uppercase tracking-wider text-white/80">Soon</span>}
@@ -405,8 +405,10 @@ export default function ExplorePage() {
 
           {/* Results */}
           <section className="min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-page-fg/15">
-              <div className="flex gap-6" role="tablist" aria-label="Result type">
+            {/* Tabs fill the width on a phone (44px touch targets); the sort control drops below them there
+                instead of wrapping inside the bordered row and detaching the underline. */}
+            <div className="flex items-end justify-between gap-3 border-b border-page-fg/15">
+              <div className="flex w-full sm:w-auto sm:gap-6" role="tablist" aria-label="Result type">
                 {[
                   ['songs', 'Songs', filteredSongs.length],
                   ['artists', 'Artists', filteredArtists.length],
@@ -417,7 +419,7 @@ export default function ExplorePage() {
                     role="tab"
                     aria-selected={tab === id}
                     onClick={() => setParam('tab', id === 'artists' ? 'artists' : '')}
-                    className={cn('relative pb-3 text-base font-medium transition-colors', tab === id ? 'text-juow-accent' : 'text-juow-soft/60 hover:text-juow-soft')}
+                    className={cn('relative min-h-11 flex-1 whitespace-nowrap px-2 pb-3 pt-2 text-center text-base font-medium transition-colors sm:flex-none sm:px-0', tab === id ? 'text-juow-accent' : 'text-juow-soft/60 hover:text-juow-soft')}
                   >
                     {label} <span className="ml-1 text-sm tabular-nums opacity-60">{count}</span>
                     {tab === id && <motion.span layoutId="exploreTab" className="absolute inset-x-0 -bottom-px h-[2px] bg-juow-accent" />}
@@ -425,12 +427,18 @@ export default function ExplorePage() {
                 ))}
               </div>
               {tab === 'songs' && (
-                <div className="mb-2 flex items-center gap-2 text-sm text-juow-soft/55">
+                <div className="mb-2 hidden shrink-0 items-center gap-2 text-sm text-juow-soft/55 sm:flex">
                   Sort by
                   <Select value={sort} onChange={setSort} options={SONG_SORTS} className="w-36" aria-label="Sort songs" />
                 </div>
               )}
             </div>
+            {tab === 'songs' && (
+              <div className="mt-3 flex items-center justify-end gap-2 text-sm text-juow-soft/55 sm:hidden">
+                Sort by
+                <Select value={sort} onChange={setSort} options={SONG_SORTS} className="w-40" aria-label="Sort songs" />
+              </div>
+            )}
 
             {hasFilters && (
               <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -463,7 +471,7 @@ export default function ExplorePage() {
                     )}
                   </div>
                 ) : tab === 'songs' ? (
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 xl:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-8 xl:grid-cols-4">
                     {filteredSongs.slice(0, visible).map((song) => (
                       <SongCard
                         key={song.slug}
@@ -476,7 +484,7 @@ export default function ExplorePage() {
                     ))}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
                     {filteredArtists.slice(0, visible).map((a) => (
                       <ArtistTile key={a.name} artist={a} countryName={a.countryName} />
                     ))}
