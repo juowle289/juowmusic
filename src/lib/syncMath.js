@@ -102,6 +102,25 @@ export const YT_SYNC_PARAMS = {
   seekBudget: { count: 4, windowMs: 40000 },
 };
 
+/** For iPhone / iPad Safari. Two things go wrong there with the default steering:
+ *   - `playbackRate` nudges of up to +-10 %, re-set every few ticks, distort the sound (WebKit's
+ *     time-stretch / pitch handling on a streamed MP3) - heard as "méo" while following the host;
+ *   - every seek into an MP3 streamed from Vercel Blob makes Safari re-buffer, and its position
+ *     report is coarse, so tight thresholds turned into a chain of seeks (stutter).
+ * So: never touch the rate, tolerate up to ~2.2 s of offset, and when a seek is needed require
+ * the drift to persist (4 samples = 1 s), leave >= 7 s between seeks and allow 3 per minute.
+ * (A device that just joined, or a new song, still seeks at once: `first` in planCorrection.) */
+export const IOS_SYNC_PARAMS = {
+  ...SYNC_PARAMS,
+  deadband: 0.35,
+  hardSeek: 2.2,
+  maxRateDelta: 0,
+  confirmSamples: 4,
+  seekCooldownMs: 7000,
+  settleMs: 4000,
+  seekBudget: { count: 3, windowMs: 60000 },
+};
+
 /**
  * `drift` = localPosition - expectedPosition (s): positive = guest is ahead.
  * Returns { action: 'none' | 'rate' | 'seek', rate }.

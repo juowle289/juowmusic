@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { equalPowerCurves, glideTo, GAIN_GLIDE_TC, VOLUME_TC } from "@/utils/playbackEngine";
+import { equalPowerCurves, glideTo, GAIN_GLIDE_TC, VOLUME_TC, usesDirectOutput } from "@/utils/playbackEngine";
 
 // How long the crossfade/preload window is, in seconds. This is also what
 // makes playback gapless even when the fade itself is barely audible: the
@@ -62,6 +62,10 @@ export default function useAudioEngine({
   const crossfadeStateRef = useRef(null); // { fromKey, toKey, token } while a fade is running
   const seekTimerRef = useRef(null);
   const wantPlayingRef = useRef(false); // what the user asked for (the <audio> may lag behind it)
+  // iOS: the elements play straight to the output - no AudioContext, no Web Audio graph (see
+  // usesDirectOutput). Everything that needs the graph (loudness glide, fades, crossfade, master
+  // volume) is then skipped; the plain element controls remain.
+  const directRef = useRef(usesDirectOutput());
 
   const crossfadeEnabledRef = useRef(crossfadeEnabled);
   const activeGainRef = useRef(activeGain);
@@ -124,7 +128,7 @@ export default function useAudioEngine({
   }, [activeGain]);
 
   function ensureContext() {
-    if (ctxRef.current) return;
+    if (ctxRef.current || directRef.current) return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     // "playback": a bigger output buffer. Music does not need the lowest latency, and a small
     // buffer is what underruns (crackle) when the main thread is busy. The party sync reads the
@@ -172,6 +176,7 @@ export default function useAudioEngine({
     const audio = audioRefs[key].current;
     if (!audio) return null;
     if (audio._engineGraph) return audio._engineGraph;
+    if (directRef.current) return null; // iOS: never attach the element to a graph
 
     ensureContext();
     try {
@@ -210,7 +215,7 @@ export default function useAudioEngine({
         if (!isActive()) return;
         callbacksRef.current.onTimeUpdate(audio.currentTime);
 
-        if (crossfadingRef.current || !crossfadeEnabledRef.current) return;
+        if (directRef.current || crossfadingRef.current || !crossfadeEnabledRef.current) return;
         const next = nextTrackRef.current;
         // Only an MP3 can be faded into. A YouTube / no-audio song (a party queue can hold them) is
         // reached by the normal end-of-track switch instead - fading into an empty source used to
@@ -548,9 +553,11 @@ export default function useAudioEngine({
     /** Listening Party drift correction: a few-percent speed change is
      * inaudible (pitch is preserved), unlike a hard seek. */
     setPlaybackRate(rate) {
+      // iOS: the speed is never changed (see IOS_SYNC_PARAMS) - on WebKit it distorts the sound.
+      const next = directRef.current ? 1 : rate;
       for (const key of ['A', 'B']) {
         const audio = audioRefs[key].current;
-        if (audio && audio.playbackRate !== rate) audio.playbackRate = rate;
+        if (audio && audio.playbackRate !== next) audio.playbackRate = next;
       }
     },
 
@@ -563,6 +570,15 @@ export default function useAudioEngine({
     },
 
     setVolume(volume) {
+      if (directRef.current) {
+        // No gain node here: use the element's own volume (iOS ignores it - the hardware buttons
+        // set the level there).
+        for (const key of ['A', 'B']) {
+          const audio = audioRefs[key].current;
+          if (audio) audio.volume = volume;
+        }
+        return;
+      }
       ensureContext();
       const master = masterGainRef.current;
       if (!master) return;
