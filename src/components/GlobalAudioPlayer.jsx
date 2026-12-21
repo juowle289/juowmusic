@@ -1,10 +1,26 @@
+import { createHistoryTracker } from "@/services/historyService";
 import { useTheme } from "@/components/ThemeProvider";
 import { ytBridge } from "@/lib/ytBridge";
 import { isYouTubeSong } from "@/lib/partySong";
+import { getPlaybackSource } from "@/utils/playbackEngine";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Play, Pause, SkipBack, SkipForward, Expand, Shrink, ListMusic, Blend, Users, X, ChevronRight, MicVocal, VolumeX } from "lucide-react";
+import {
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Expand,
+  Shrink,
+  ListMusic,
+  Blend,
+  Users,
+  X,
+  ChevronRight,
+  MicVocal,
+  VolumeX,
+} from "lucide-react";
 import VinylDisc from "@/components/VinylDisc";
 import Waveform from "@/components/Waveform";
 import QueuePanel from "@/components/QueuePanel";
@@ -28,7 +44,11 @@ const MINIMIZE_HOLD_MS = 500; // hold the cover/title block this long to collaps
 const MINIMIZE_VISUAL_DELAY_MS = 150;
 
 const normalizeName = (str) =>
-  str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  str
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
 
 /** "The Weeknd, JENNIE" -> each name that has an artist page becomes its own
  * link (own hover underline); names without a page stay plain text. */
@@ -38,7 +58,10 @@ function ArtistLinks({ names }) {
     .filter(Boolean);
   return parts.map((name, i) => {
     const hit = artists.find(
-      (a) => a.link && a.link !== "#" && normalizeName(a.nameArtist) === normalizeName(name),
+      (a) =>
+        a.link &&
+        a.link !== "#" &&
+        normalizeName(a.nameArtist) === normalizeName(name),
     );
     return (
       <Fragment key={`${name}-${i}`}>
@@ -153,7 +176,13 @@ function isTypingTarget(el) {
 /** Stands in for the seek bar and the times when the song has no audio file yet. */
 function NoAudioNotice({ className }) {
   return (
-    <p role="status" className={cn("flex min-w-0 items-center justify-center gap-1.5 text-xs text-ui-fg/60", className)}>
+    <p
+      role="status"
+      className={cn(
+        "flex min-w-0 items-center justify-center gap-1.5 text-xs text-ui-fg/60",
+        className,
+      )}
+    >
       <VolumeX className="size-3.5 shrink-0" />
       <span className="truncate">{NO_AUDIO_TEXT}</span>
     </p>
@@ -210,7 +239,9 @@ function SeekBar({
         bars={waveform}
         loading={waveformLoading}
         progress={value}
-        mutedColor={mutedColor ?? (dark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)")}
+        mutedColor={
+          mutedColor ?? (dark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)")
+        }
         playedColor={playedColor ?? (dark ? "#feec93" : "#000")}
       />
       <input
@@ -281,12 +312,15 @@ export default function GlobalAudioPlayer() {
   // A YouTube song is played by YouTube's own iframe (components/party/PartyYouTube),
   // not by the <audio> engine: this component only keeps the engine quiet for it.
   const isYouTube = isYouTubeSong(currentSong);
-  // A song with no MP3 (a catalogue entry that has none yet, or a YouTube import) still gets the
-  // player - cover, title, lyrics - with a notice where the seek bar would be.
-  const noAudio = Boolean(currentSong) && !currentSong.audioSrc;
+  // What can be played for this song (utils/playbackEngine.js): an MP3, a YouTube video, or
+  // nothing yet. `noAudio` is the flag for the UI: a song with no MP3 (a catalogue entry that has
+  // none yet, or a YouTube import) still gets the player - cover, title, lyrics - with a notice
+  // where the seek bar would be.
+  const source = getPlaybackSource(currentSong);
+  const noAudio = source.noAudio;
   // Nothing to play anywhere, not even a YouTube video: no Play, and no listening party either.
   // (A YouTube song is played by the room's own YouTube player, so its party button stays on.)
-  const silent = noAudio && !isYouTube;
+  const silent = Boolean(currentSong) && !source.canStartParty;
   // Skipping only makes sense inside a playlist of your own. A signed-out visitor has none (the
   // queue is just the catalogue), so they get no skip buttons, no auto-advance and no crossfade.
   const canSkip = Boolean(user);
@@ -490,14 +524,17 @@ export default function GlobalAudioPlayer() {
     onAutoAdvance: next,
     onPlaybackError: (err) => {
       setPlaying(false);
-      if (err?.name === 'NotAllowedError') usePlayerStore.setState({ playbackBlocked: true });
+      if (err?.name === "NotAllowedError")
+        usePlayerStore.setState({ playbackBlocked: true });
     },
     onPlaybackStarted: () => {
-      if (usePlayerStore.getState().playbackBlocked) usePlayerStore.setState({ playbackBlocked: false });
+      if (usePlayerStore.getState().playbackBlocked)
+        usePlayerStore.setState({ playbackBlocked: false });
     },
     // Audio is "playing" but the browser's audio context is not running: needs a tap to resume.
     onContextStalled: () => {
-      if (usePlayerStore.getState().isPlaying) usePlayerStore.setState({ playbackBlocked: true });
+      if (usePlayerStore.getState().isPlaying)
+        usePlayerStore.setState({ playbackBlocked: true });
     },
   });
 
@@ -514,10 +551,13 @@ export default function GlobalAudioPlayer() {
             : engineRef.current.getCurrentTime(),
         setPlaybackRate: (r) => {
           // YouTube only has coarse speeds: guests catch up by seeking instead.
-          if (!isYouTubeSong(usePlayerStore.getState().currentSong)) engineRef.current.setPlaybackRate(r);
+          if (!isYouTubeSong(usePlayerStore.getState().currentSong))
+            engineRef.current.setPlaybackRate(r);
         },
         getOutputLatency: () =>
-          isYouTubeSong(usePlayerStore.getState().currentSong) ? 0 : engineRef.current.getOutputLatency(),
+          isYouTubeSong(usePlayerStore.getState().currentSong)
+            ? 0
+            : engineRef.current.getOutputLatency(),
         unlock: () => {
           engineRef.current.unlock();
           ytBridge.unlock();
@@ -694,12 +734,29 @@ export default function GlobalAudioPlayer() {
   };
 
   const canPrev = playlistIndex > 0 || currentTime > 3;
-  const { bars: waveformBars, loading: waveformLoading } = useWaveform(currentSong?.audioSrc);
+  const { bars: waveformBars, loading: waveformLoading } = useWaveform(
+    currentSong?.audioSrc,
+  );
   const canNext = playlistIndex >= 0 && playlistIndex < playlist.length - 1;
 
   // Creating a room navigates to /party/:id, so being on that route means a
   // room already exists - the docked Party button shows its "on" state then.
   const partyActive = location.pathname.startsWith("/party/");
+  const historyRef = useRef(null);
+  useEffect(() => {
+    const tracker = createHistoryTracker();
+    historyRef.current = tracker;
+    return () => {
+      tracker.stop();
+      historyRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    historyRef.current?.setContext({
+      userId: user?.uid ?? null,
+      pathname: location.pathname,
+    });
+  }, [user?.uid, location.pathname]);
 
   const handleStartParty = async () => {
     if (!currentSong || starting || partyActive || silent) return;
@@ -708,11 +765,14 @@ export default function GlobalAudioPlayer() {
       const { createParty } = await import("@/lib/party");
       const partyId = await createParty({
         song: currentSong,
-        isPlaying,
+        // A YouTube song has no MP3 to play on this page - it only ever plays inside a room - so the
+        // room starts it playing; "paused" here is not a wish for a silent room.
+        isPlaying: isYouTube ? true : isPlaying,
         position: currentTime,
         hostName: user?.displayName || user?.email || "Host",
         hostUid: user?.uid ?? null,
       });
+      if (isYouTube) setPlaying(true);
       navigate(`/party/${partyId}`);
       setFullscreen(false);
     } catch {
@@ -730,7 +790,11 @@ export default function GlobalAudioPlayer() {
       disabled={noAudio}
       title={noAudio ? NO_AUDIO_TEXT : undefined}
       aria-label={isPlaying ? "Pause" : "Play"}
-      className={cn("grid place-items-center text-black disabled:opacity-40", size, className)}
+      className={cn(
+        "grid place-items-center text-black disabled:opacity-40",
+        size,
+        className,
+      )}
     >
       {isPlaying ? (
         <Pause className={cn(icon, "fill-current")} />
@@ -815,7 +879,10 @@ export default function GlobalAudioPlayer() {
                 key="full"
                 layoutId="player-shell"
                 initial={{ opacity: 0 }}
-                animate={{ opacity: docked ? 0.001 : 1, x: docked ? "-125%" : 0 }}
+                animate={{
+                  opacity: docked ? 0.001 : 1,
+                  x: docked ? "-125%" : 0,
+                }}
                 exit={{ opacity: 0 }}
                 aria-hidden={docked || undefined}
                 inert={docked || undefined}
@@ -867,7 +934,9 @@ export default function GlobalAudioPlayer() {
                     transition={
                       minimizeHold
                         ? {
-                            duration: (MINIMIZE_HOLD_MS - MINIMIZE_VISUAL_DELAY_MS) / 1000,
+                            duration:
+                              (MINIMIZE_HOLD_MS - MINIMIZE_VISUAL_DELAY_MS) /
+                              1000,
                             ease: "linear",
                           }
                         : { duration: 0.3, ease: "easeOut" }
@@ -964,7 +1033,9 @@ export default function GlobalAudioPlayer() {
                         onCommit={handleSeekCommit}
                         waveform={waveformBars}
                         waveformLoading={waveformLoading}
-                        mutedColor={onDark ? "rgba(255,255,255,0.3)" : undefined}
+                        mutedColor={
+                          onDark ? "rgba(255,255,255,0.3)" : undefined
+                        }
                         playedColor={onDark ? "#ffffff" : undefined}
                       />
                       <span className="hidden w-10 shrink-0 text-right text-xs tabular-nums text-ui-fg/70 sm:inline">
@@ -1209,7 +1280,9 @@ export default function GlobalAudioPlayer() {
                   title={lyricsOn ? "Hide lyrics" : "Show lyrics"}
                   className={cn(
                     "absolute right-[11.25rem] top-[calc(0.5rem+env(safe-area-inset-top))] grid size-11 place-items-center transition-colors",
-                    lyricsOn ? "text-juow-accent" : "text-white/60 hover:text-white",
+                    lyricsOn
+                      ? "text-juow-accent"
+                      : "text-white/60 hover:text-white",
                   )}
                 >
                   <MicVocal className="size-5 sm:size-6" />

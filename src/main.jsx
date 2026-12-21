@@ -19,7 +19,7 @@ if (import.meta.env.VITE_NOINDEX === 'true') {
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    <ThemeProvider defaultTheme="dark">
+    <ThemeProvider defaultTheme="default">
       <LanguageProvider>
         <AuthProvider>
           <ErrorBoundary>

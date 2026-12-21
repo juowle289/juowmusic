@@ -203,6 +203,10 @@ export async function resolveFirestoreTrack(slug) {
         artistName: data.artistName ?? '',
         coverSrc: data.coverSrc ?? '',
         audioSrc: data.audioSrc ?? '',
+        // A YouTube-imported song has no MP3: the listening party plays the video instead (lib/partySong.js).
+        sourceType: data.sourceType ?? '',
+        videoId: data.videoId ?? '',
+        durationSec: Number(data.durationSec) || 0,
         vinylDiskSrc: 'https://c47ipy4nf5mpbbsp.public.blob.vercel-storage.com/images/Collections/vinylMusicDisk.jpg',
       }
     : null;
@@ -284,6 +288,9 @@ export function adaptFirestoreSong(slug, data, recommended = []) {
     artistName: data.artistName ?? '',
     coverSrc: data.coverSrc ?? '',
     audioSrc: data.audioSrc ?? '',
+    sourceType: data.sourceType ?? '',
+    videoId: data.videoId ?? '',
+    durationSec: Number(data.durationSec) || 0,
     customStyle: '',
     songMetaHtml: `${artistHtml}${genreHtml}`,
     producerHtml: data.producers ? `Producer<br/>\n${escapeHtml(data.producers)}` : '',

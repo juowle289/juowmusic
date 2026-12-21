@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BookOpen, Loader2, Sparkles } from 'lucide-react';
+import { auth } from '@/firebase';
 import { cn } from '@/lib/utils';
 
 /**
@@ -15,7 +16,7 @@ import { cn } from '@/lib/utils';
  *     -> { title, releaseDate, producers, description, cover }
  * Every field is optional; the forms only ever fill EMPTY fields, never overwrite.
  */
-export const GENIUS_READY = false;
+export const GENIUS_READY = true; // api/genius.js needs GENIUS_API_TOKEN on the deployment
 
 const WIKI_SUMMARY = 'https://vi.wikipedia.org/api/rest_v1/page/summary/';
 
@@ -37,10 +38,16 @@ export async function fetchWikipediaSummary(name) {
   };
 }
 
+/** Authenticated call to api/genius.js. A miss is a normal `{ found: false }`; real errors throw. */
 export async function fetchGenius(params) {
-  const res = await fetch(`/api/genius?${new URLSearchParams(params)}`);
-  if (!res.ok) throw new Error(`Genius lookup failed (${res.status}).`);
-  return res.json();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Bạn cần đăng nhập.');
+  const res = await fetch(`/api/genius?${new URLSearchParams(params)}`, {
+    headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || data.error || `Genius lookup failed (${res.status}).`);
+  return data;
 }
 
 const btn =
@@ -101,6 +108,10 @@ export function ArtistAutofill({ name, form, onApply }) {
     setMsg(null);
     try {
       const g = await fetchGenius({ type: 'artist', q: trimmed });
+      if (!g.found) {
+        setMsg({ tone: 'warn', text: `Genius không tìm thấy nghệ sĩ "${trimmed}". Thử đúng tên quốc tế, hoặc dùng nút Wikipedia.` });
+        return;
+      }
       const patch = {};
       const filled = [];
       if (g.avatar && !String(form.avatarImg ?? '').trim()) {
@@ -108,7 +119,7 @@ export function ArtistAutofill({ name, form, onApply }) {
         filled.push('ảnh đại diện');
       }
       if (g.bio && !(form.faq ?? []).some((q) => q.question === `${trimmed} là ai?`)) {
-        patch.faq = [...(form.faq ?? []), { question: `${trimmed} là ai?`, answer: g.bio }];
+        patch.faq = [...(form.faq ?? []), { question: `${trimmed} là ai?`, answer: g.bioUrl ? `${g.bio}\n\nNguồn: ${g.bioUrl}` : g.bio }];
         filled.push('tiểu sử');
       }
       if (Array.isArray(g.links) && g.links.length && (form.links ?? []).length === 0) {
@@ -116,7 +127,7 @@ export function ArtistAutofill({ name, form, onApply }) {
         filled.push('links');
       }
       if (filled.length === 0) {
-        setMsg({ tone: 'warn', text: 'Genius không có thêm dữ liệu cho các ô còn trống.' });
+        setMsg({ tone: 'warn', text: 'Các ô Genius có thể điền đều đã có dữ liệu - không ghi đè gì.' });
         return;
       }
       onApply(patch);
@@ -167,6 +178,10 @@ export function SongAutofill({ title, artist, form, onApply }) {
     setMsg(null);
     try {
       const g = await fetchGenius({ type: 'song', q: title.trim(), artist: artist.trim() });
+      if (!g.found) {
+        setMsg({ tone: 'warn', text: `Genius không tìm thấy bài "${title.trim()}" của ${artist.trim()}. Kiểm tra lại tên bài / nghệ sĩ.` });
+        return;
+      }
       const patch = {};
       const filled = [];
       [
@@ -181,7 +196,7 @@ export function SongAutofill({ title, artist, form, onApply }) {
         }
       });
       if (filled.length === 0) {
-        setMsg({ tone: 'warn', text: 'Genius không có thêm dữ liệu cho các ô còn trống.' });
+        setMsg({ tone: 'warn', text: 'Các ô Genius có thể điền đều đã có dữ liệu - không ghi đè gì.' });
         return;
       }
       onApply(patch);

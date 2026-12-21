@@ -21,6 +21,27 @@ service cloud.firestore {
         (request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
+    // Dữ liệu cho recommender (src/services/historyService.js): chỉ thêm mới, chỉ chủ sở hữu.
+match /listening_history/{eventId} {
+      allow create: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.timestamp == request.time
+        && request.resource.data.eventType in ['play', 'complete', 'skip']
+        && request.resource.data.contextSource in ['personal', 'room', 'recommendation', 'search']
+        && request.resource.data.mediaSource in ['audio', 'youtube']
+        && request.resource.data.trackId is string
+        && request.resource.data.trackId.size() > 0
+        && request.resource.data.keys().hasOnly([
+             'schemaVersion', 'userId', 'trackId', 'mediaSource', 'contextSource', 'roomId',
+             'eventType', 'listenedDurationMs', 'trackDurationMs', 'completionRatio',
+             'timestamp', 'meta'
+           ]);
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     // Role management: a doc existing here (any fields) means that uid is
     // an admin. Only admins can read/manage this list - and since isAdmin()
     // above also accepts the hardcoded email list, the first admin can

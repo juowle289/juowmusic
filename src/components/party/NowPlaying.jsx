@@ -5,6 +5,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getCatalog, shuffled } from '@/lib/trackCatalog';
 import { handleImageError } from '@/lib/imageFallback';
 import PartyYouTube from '@/components/party/PartyYouTube';
+import VinylDisc from '@/components/VinylDisc';
 import { isYouTubeSong } from '@/lib/partySong';
 import { cn } from '@/lib/utils';
 
@@ -104,6 +105,18 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
         </div>
       ) : (
         <div className="relative aspect-square w-full shrink-0 lg:aspect-auto lg:h-[var(--cover-h)]">
+          {song && (
+            <>
+              {/* Soft glow in the cover's own colours, and the site's vinyl sliding out from behind it. */}
+              <img aria-hidden src={song.coverSrc} alt="" className="pointer-events-none absolute inset-0 size-full scale-105 rounded-[4px] object-cover opacity-55 blur-3xl" />
+              <VinylDisc
+                labelId="party"
+                labelSrc={song.coverSrc}
+                spinning={isPlaying}
+                className={cn('pointer-events-none absolute right-0 top-[4%] z-0 hidden aspect-square h-[92%] transition-transform duration-700 ease-out lg:block', isPlaying ? 'translate-x-[30%]' : 'translate-x-[4%]')}
+              />
+            </>
+          )}
           <AnimatePresence mode="wait" initial={false}>
             {song ? (
               <motion.img
@@ -115,7 +128,7 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 1.02 }}
                 transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                className={cn('size-full rounded-[4px] object-cover shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] transition-[filter] duration-500', !isPlaying && 'brightness-75')}
+                className={cn('relative z-10 size-full rounded-[4px] object-cover shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] ring-1 ring-white/20 transition-[filter] duration-500', !isPlaying && 'brightness-75')}
               />
             ) : (
               <div className="grid size-full place-items-center rounded-[4px] border border-dashed border-white/25 text-white/30">
@@ -181,7 +194,7 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
             <button
               type="button"
               onClick={() => (song ? store.getState().togglePlay() : startRandom())}
-              className="grid size-14 place-items-center rounded-full bg-white text-black transition-colors duration-150 hover:bg-white/85 active:bg-white/70 sm:size-16"
+              className="grid size-14 place-items-center rounded-full bg-white text-black shadow-[0_8px_30px_rgba(255,255,255,0.25)] transition-colors duration-150 hover:bg-white/85 active:bg-white/70 sm:size-16"
               aria-label={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? <Pause className="size-6 fill-black sm:size-7" /> : <Play className="ml-0.5 size-6 fill-black sm:size-7" />}

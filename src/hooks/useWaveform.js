@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-
-const BAR_COUNT = 150;
+import { requestAnalysis } from '@/utils/playbackEngine';
 
 // Module-level cache: once a song's waveform is decoded, reuse it - toggling
 // mini/fullscreen or navigating back to the same track shouldn't re-fetch
@@ -38,39 +37,21 @@ export default function useWaveform(audioSrc) {
     setState({ src: audioSrc, bars: null, loading: true });
     let cancelled = false;
 
-    (async () => {
-      try {
-        const response = await fetch(audioSrc);
-        const arrayBuffer = await response.arrayBuffer();
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const ctx = new AudioCtx();
-        const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-        if (cancelled) return;
-
-        const raw = audioBuffer.getChannelData(0);
-        const blockSize = Math.max(1, Math.floor(raw.length / BAR_COUNT));
-        const peaks = [];
-        for (let i = 0; i < BAR_COUNT; i++) {
-          let sum = 0;
-          const start = i * blockSize;
-          for (let j = 0; j < blockSize; j++) sum += Math.abs(raw[start + j] ?? 0);
-          peaks.push(sum / blockSize);
-        }
-        const max = Math.max(...peaks) || 1;
-        const normalized = peaks.map((v) => v / max);
-
-        cache.set(audioSrc, normalized);
-        if (!cancelled) setState({ src: audioSrc, bars: normalized, loading: false });
-        ctx.close?.();
-      } catch {
-        // Decoding can fail (unsupported format, CORS, etc.) - the seek bar
-        // just falls back to its plain flat-line rendering.
-        if (!cancelled) setState({ src: audioSrc, bars: null, loading: false });
-      }
-    })();
+    // Shares one queued fetch + decode with the loudness measurement (utils/playbackEngine.js).
+    // The bars come from a strided pass: the old loop read every sample of the file on the main
+    // thread (~10 million iterations for a 4-minute song) right as the song started.
+    const request = requestAnalysis(audioSrc);
+    request.promise.then((result) => {
+      if (cancelled) return;
+      // Decoding can fail (unsupported format, CORS, etc.) - the seek bar just falls back to its
+      // plain flat-line rendering.
+      if (result) cache.set(audioSrc, result.bars);
+      setState({ src: audioSrc, bars: result ? result.bars : null, loading: false });
+    });
 
     return () => {
       cancelled = true;
+      request.release();
     };
   }, [audioSrc]);
 

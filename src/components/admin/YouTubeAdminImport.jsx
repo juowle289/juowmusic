@@ -213,6 +213,16 @@ export default function YouTubeAdminImport({ onClose, onImported }) {
       });
       const allArtists = [...known, ...newArtists.map((a) => ({ slug: a.slug, name: a.displayName }))];
       const songPlan = planImport('songs', songRows, { existing: songSlugs, artists: allArtists, countries: [], onConflict: 'skip', forceDraft: !opts.publish });
+      // planImport only knows the CSV columns, so the YouTube source is added to each plan's data here
+      // (plan i <-> chosen[i]). `sourceType` + `videoId` (+ `durationSec`) are the keys the listening party reads
+      // (lib/partySong.js `isYouTubeSong`): with no `audioSrc` the room plays the video. Uploading an MP3 later
+      // makes it a normal audio song again - the party ignores these fields once `audioSrc` is set.
+      songPlan.forEach((p, i) => {
+        if (p.action === 'error') return;
+        p.data.sourceType = 'youtube';
+        p.data.videoId = chosen[i].id;
+        if (chosen[i].durationSec > 0) p.data.durationSec = Math.round(chosen[i].durationSec);
+      });
       const committed = await commitImport('songs', songPlan);
       // commitImport() fires one background index rebuild per call (artists, then songs). Two
       // overlapping rebuilds can finish out of order and leave a stale index without the new

@@ -43,7 +43,7 @@ function SyncChip() {
     else [label, tone] = [`Catching up · ±${Math.round(stats.mean)} ms`, 'bg-red-400'];
   }
   return (
-    <span className="hidden items-center gap-2 rounded-full border border-white/15 px-3 py-1.5 text-[0.7rem] text-white/75 md:inline-flex" title="How closely your audio follows the host">
+    <span className="hidden items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[0.7rem] text-white/80 backdrop-blur-md md:inline-flex" title="How closely your audio follows the host">
       <span className={cn('size-1.5 rounded-full', tone)} />
       {label}
     </span>
@@ -204,7 +204,7 @@ export default function PartyPage() {
   };
 
   const iconBtn =
-    'inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-white/20 px-3 text-xs font-medium text-white transition-colors hover:border-juow-accent hover:text-juow-accent';
+    'inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-white/25 bg-white/10 px-3 text-xs font-medium text-white backdrop-blur-md transition-colors hover:border-white/50 hover:bg-white/20';
 
   return (
     <div className="relative flex min-h-screen flex-col text-white lg:h-screen lg:overflow-hidden">
@@ -212,15 +212,15 @@ export default function PartyPage() {
       <ReactionLayer events={events} />
 
       {/* ---------------------------------------------------------- top bar */}
-      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-black/30 px-3 backdrop-blur-xl sm:px-5">
+      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/20 bg-white/[0.08] px-3 shadow-[0_8px_32px_rgba(0,0,0,0.18)] backdrop-blur-2xl sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <button type="button" onClick={requestLeave} aria-label="Back to Explore" className="grid size-9 shrink-0 place-items-center rounded-full border border-white/20 text-white/80 transition-colors hover:border-juow-accent hover:text-juow-accent">
+          <button type="button" onClick={requestLeave} aria-label="Back to Explore" className="grid size-9 shrink-0 place-items-center rounded-full border border-white/25 bg-white/10 text-white/85 transition-colors hover:border-white/50 hover:bg-white/20 hover:text-white">
             <ChevronLeft className="size-5" />
           </button>
           <div className="min-w-0">
             <h1 className="truncate font-[family-name:var(--font-anton)] text-lg leading-tight tracking-wide">{roomTitle}</h1>
             <p className="flex items-center gap-2 text-[0.65rem] uppercase tracking-[0.16em] text-white/50">
-              <span className={cn('size-1.5 rounded-full', ended ? 'bg-white/30' : 'animate-pulse bg-juow-accent')} />
+              <span className={cn('size-1.5 rounded-full', ended ? 'bg-white/30' : 'animate-pulse bg-emerald-400 shadow-[0_0_8px_2px_rgba(52,211,153,0.6)]')} />
               {ended ? 'Ended' : 'Live'} · {listeners} listening
             </p>
           </div>
@@ -278,7 +278,7 @@ export default function PartyPage() {
 
           {ended && (
             <div className="absolute inset-0 z-20 grid place-items-center bg-black/65 p-4 backdrop-blur-sm">
-              <div className="w-full max-w-sm rounded-[4px] border border-white/20 bg-[#0b0b0c] p-6 text-center shadow-2xl">
+              <div className="w-full max-w-sm rounded-[4px] border border-white/25 bg-white/10 p-6 text-center shadow-2xl backdrop-blur-2xl">
                 <h2 className="font-[family-name:var(--font-anton)] text-3xl">This party has ended</h2>
                 <p className="mt-2 text-sm text-white/60">The host closed the room. You can still read the chat.</p>
                 <div className="mt-5 flex flex-col gap-2">
@@ -298,11 +298,11 @@ export default function PartyPage() {
           aria-hidden={!panelOpen || undefined}
           inert={!panelOpen || undefined}
           className={cn(
-            'flex min-h-0 flex-col overflow-hidden border-white/10 bg-black/35 backdrop-blur-xl transition-[height] duration-300 lg:h-auto lg:border-l lg:border-t-0',
+            'flex min-h-0 flex-col overflow-hidden border-white/15 bg-white/[0.07] backdrop-blur-2xl transition-[height] duration-300 lg:h-auto lg:border-l lg:border-t-0',
             panelOpen ? 'h-[32rem] border-t' : 'h-0 border-t-0 lg:border-l-0',
           )}
         >
-          <div className="flex shrink-0 items-stretch border-b border-white/10">
+          <div className="flex shrink-0 items-stretch border-b border-white/15">
           <div className="grid flex-1 grid-cols-4" role="tablist" aria-label="Room sections">
             {TABS.map(([id, label, Icon]) => (
               <button
@@ -313,12 +313,12 @@ export default function PartyPage() {
                 onClick={() => switchTab(id)}
                 className={cn(
                   'relative flex items-center justify-center gap-1.5 py-3.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] transition-colors',
-                  tab === id ? 'text-juow-accent' : 'text-white/55 hover:text-white',
+                  tab === id ? 'bg-white/10 text-white' : 'text-white/55 hover:bg-white/5 hover:text-white',
                 )}
               >
                 <Icon className="size-3.5" /> {label}
                 {id === 'chat' && unread > 0 && <span className="grid min-w-4 place-items-center rounded-full bg-juow-accent px-1 text-[0.6rem] font-bold text-black">{unread > 9 ? '9+' : unread}</span>}
-                {tab === id && <span className="absolute inset-x-3 bottom-0 h-[2px] bg-juow-accent" />}
+                {tab === id && <span className="absolute inset-x-3 bottom-0 h-[2px] bg-white" />}
               </button>
             ))}
           </div>
@@ -355,7 +355,7 @@ export default function PartyPage() {
           onClick={togglePanel}
           aria-label="Open chat and queue"
           title="Chat, queue and room"
-          className="fixed bottom-4 right-4 z-30 inline-flex h-11 items-center gap-2 rounded-full border border-white/25 bg-[#0b0b0c]/90 px-4 text-xs font-semibold uppercase tracking-wider text-white shadow-xl backdrop-blur-md transition-colors hover:border-juow-accent hover:text-juow-accent lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-24 lg:-translate-y-1/2 lg:flex-col lg:justify-center lg:gap-1.5 lg:rounded-l-[4px] lg:rounded-r-none lg:border-r-0 lg:px-2.5"
+          className="fixed bottom-4 right-4 z-30 inline-flex h-11 items-center gap-2 rounded-full border border-white/30 bg-white/15 px-4 text-xs font-semibold uppercase tracking-wider text-white shadow-xl backdrop-blur-xl transition-colors hover:border-white/60 hover:bg-white/25 lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-24 lg:-translate-y-1/2 lg:flex-col lg:justify-center lg:gap-1.5 lg:rounded-l-[4px] lg:rounded-r-none lg:border-r-0 lg:px-2.5"
         >
           <PanelRightOpen className="size-4" />
           <span className="lg:[writing-mode:vertical-rl]">Chat</span>
@@ -377,7 +377,7 @@ export default function PartyPage() {
 
       {confirmEnd && (
         <div className="fixed inset-0 z-[300] grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setConfirmEnd(false)}>
-          <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-[4px] border border-white/20 bg-[#0b0b0c] p-6 text-center shadow-2xl">
+          <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-[4px] border border-white/25 bg-white/10 p-6 text-center shadow-2xl backdrop-blur-2xl">
             <h2 className="font-[family-name:var(--font-anton)] text-2xl">End this party?</h2>
             <p className="mt-2 text-sm text-white/60">You are the host, so leaving closes the room for everyone listening.</p>
             <div className="mt-5 grid grid-cols-2 gap-2">
