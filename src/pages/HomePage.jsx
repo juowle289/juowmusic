@@ -151,10 +151,11 @@ function SplitHeading({ text, as: Tag = 'h2', className, delay = 0, ...props }) 
   );
 }
 
-/** Small uppercase label that sits above a heading. */
+/** Heading that sits above a section title ("Artists", "Who is this artist?"): white, large,
+ * centered, normal letter spacing. */
 function Eyebrow({ children, className }) {
   return (
-    <p className={cn('text-base font-semibold uppercase tracking-[0.32em] text-juow-accent md:text-lg', className)}>{children}</p>
+    <p className={cn('text-center font-[family-name:var(--font-anton)] text-3xl font-normal leading-tight tracking-normal text-juow-soft md:text-5xl', className)}>{children}</p>
   );
 }
 
@@ -432,7 +433,7 @@ export default function HomePage() {
                 transition={{ duration: 0.7, ease: EASE, delay: 0.3 }}
                 className="mb-5 flex items-center gap-3"
               >
-                <Eyebrow>Featured</Eyebrow>
+                <Eyebrow className="text-left text-2xl md:text-3xl">Featured</Eyebrow>
                 <span className="text-sm font-semibold tabular-nums tracking-[0.2em] text-white/50">
                   {pad(bannerIndex)} / {pad(HERO_BANNERS.length - 1)}
                 </span>

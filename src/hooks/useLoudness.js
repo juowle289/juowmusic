@@ -1,19 +1,7 @@
 import { useEffect, useState } from 'react';
+import { requestAnalysis } from '@/utils/playbackEngine';
 
-// A "comfortable middle" RMS level to normalize every track toward. Chosen
-// empirically - most competently mastered pop/electronic tracks sit
-// somewhere around here; it's not a broadcast-standard (LUFS) number, just a
-// practical reference point for relative loudness matching between tracks
-// in this catalog.
-const TARGET_RMS = 0.14;
-
-// Clamp how hard normalization is allowed to push a track. Wide swings would
-// either audibly distort a track that's already loud (pushing it toward
-// clipping) or make a very quiet/ambient track sound artificially pumped up
-// with its noise floor raised - the point is to smooth *between-track*
-// jumps, not to fight a track's own intentional dynamics.
-const MIN_GAIN = 0.55;
-const MAX_GAIN = 1.6;
+// The loudness target and clamp live next to the analysis itself (utils/playbackEngine.js).
 
 // Module-level cache: once a track's loudness has been measured, reuse the
 // result - replaying the same song shouldn't re-fetch and re-decode the
@@ -51,40 +39,23 @@ export default function useLoudnessGain(audioSrc) {
     setGain(1);
     let cancelled = false;
 
-    (async () => {
-      try {
-        const response = await fetch(audioSrc);
-        const arrayBuffer = await response.arrayBuffer();
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const ctx = new AudioCtx();
-        const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-        if (cancelled) return;
-
-        const raw = audioBuffer.getChannelData(0);
-        // Sampling every Nth sample (rather than every single one) keeps
-        // this fast even on a long track - RMS over a large enough stride
-        // converges to essentially the same value as using every sample.
-        const step = Math.max(1, Math.floor(raw.length / 200000));
-        let sumSquares = 0;
-        let count = 0;
-        for (let i = 0; i < raw.length; i += step) {
-          const v = raw[i];
-          sumSquares += v * v;
-          count += 1;
-        }
-        const rms = Math.sqrt(sumSquares / Math.max(1, count)) || 0.0001;
-        const computedGain = Math.min(MAX_GAIN, Math.max(MIN_GAIN, TARGET_RMS / rms));
-
-        cache.set(audioSrc, computedGain);
-        if (!cancelled) setGain(computedGain);
-        ctx.close?.();
-      } catch {
-        if (!cancelled) setGain(1);
+    // One shared, queued fetch + decode per song (also feeds the waveform): it starts after the
+    // song that is beginning has had the network and the main thread to itself, and is dropped
+    // when this song is skipped before its turn.
+    const request = requestAnalysis(audioSrc);
+    request.promise.then((result) => {
+      if (cancelled) return;
+      if (result) {
+        cache.set(audioSrc, result.gain);
+        setGain(result.gain);
+      } else {
+        setGain(1);
       }
-    })();
+    });
 
     return () => {
       cancelled = true;
+      request.release();
     };
   }, [audioSrc]);
 

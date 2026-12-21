@@ -607,7 +607,9 @@ html:not(.dark) body:has(.themed) {
    Dark colours + a blurred cover/gradient backdrop (components/GlassBackdrop)
    and translucent, blurred surfaces. `html.glass` is set by ThemeProvider. */
 html.glass {
-  --ui: #26241f;
+  --ui: #3b3a40;
+  /* Brand yellow becomes soft white here: highlights, active states and links read as white. */
+  --color-juow-accent: #ffffff;
   --detail-card: rgba(255, 255, 255, 0.12);
   /* /artist and /lyrics: the body is a see-through glass panel over the blobs
      (set on `main` below), with solid white text so nothing is dimmed. */
@@ -627,7 +629,7 @@ html.glass .lyric-page {
    to read text on). The hero above keeps its own gradient. */
 html.glass .artist-page main,
 html.glass .lyric-page main {
-  background: linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05)), rgba(28, 26, 21, 0.38);
+  background: linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.06)), rgba(40, 39, 46, 0.28);
   border-top: 1px solid rgba(255, 255, 255, 0.2);
   -webkit-backdrop-filter: blur(24px) saturate(1.35);
   backdrop-filter: blur(24px) saturate(1.35);
@@ -642,10 +644,10 @@ html.glass .lyric-page [class*="bg-detail-card"] {
    on glass they would vanish, so use the site's yellow accent instead. */
 html.glass .lyric b,
 html.glass .lyric q {
-  color: #feec93;
+  color: #ffffff;
 }
 html.glass .lyric-page :is(.about, .QapsA, .comments) {
-  border-bottom-color: rgba(254, 236, 147, 0.55);
+  border-bottom-color: rgba(255, 255, 255, 0.5);
 }
 /* Translucent footer / header surfaces keep their text bright. */
 html.glass footer,

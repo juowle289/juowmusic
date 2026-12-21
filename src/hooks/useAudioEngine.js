@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { equalPowerCurves, glideTo, GAIN_GLIDE_TC, VOLUME_TC } from "@/utils/playbackEngine";
 
 // How long the crossfade/preload window is, in seconds. This is also what
 // makes playback gapless even when the fade itself is barely audible: the
@@ -7,6 +8,11 @@ import { useEffect, useRef } from "react";
 // playback has to stop and wait on a fresh network fetch.
 const CROSSFADE_SECONDS = 5;
 const PLAYBACK_FADE_SECONDS = 0.5;
+// The idle <audio> starts loading the NEXT song once this much of the current one has played (or
+// a quarter of it, for a short song) - so the crossfade never has to wait on a cold download.
+const PRELOAD_AFTER_SECONDS = 15;
+// A seek is hidden under a very short dip in level: cutting a waveform mid-cycle is a click.
+const SEEK_DIP_SECONDS = 0.02;
 
 /**
  * Owns two <audio> elements and swaps which one is "live" for true
@@ -52,6 +58,10 @@ export default function useAudioEngine({
   const activeKeyRef = useRef("A");
   const crossfadingRef = useRef(false);
   const lastAutoAdvancedSlugRef = useRef(null);
+  const crossfadeTimerRef = useRef(null);
+  const crossfadeStateRef = useRef(null); // { fromKey, toKey, token } while a fade is running
+  const seekTimerRef = useRef(null);
+  const wantPlayingRef = useRef(false); // what the user asked for (the <audio> may lag behind it)
 
   const crossfadeEnabledRef = useRef(crossfadeEnabled);
   const activeGainRef = useRef(activeGain);
@@ -88,6 +98,16 @@ export default function useAudioEngine({
     };
   });
 
+  // Timers must not outlive the engine.
+  useEffect(
+    () => () => {
+      window.clearTimeout(crossfadeTimerRef.current);
+      window.clearTimeout(pauseTimerRef.current);
+      window.clearTimeout(seekTimerRef.current);
+    },
+    [],
+  );
+
   // The active track's gain can change independently (loudness measurement
   // resolves async, after the track is already playing) - when it does,
   // and we're not mid-crossfade, push it straight onto the live graph.
@@ -96,10 +116,9 @@ export default function useAudioEngine({
     if (crossfadingRef.current) return;
     const graph = graphFor(activeKeyRef.current);
     if (graph && ctxRef.current) {
-      graph.trackGain.gain.setValueAtTime(
-        activeGain,
-        ctxRef.current.currentTime,
-      );
+      // Glide, never step: this fires seconds into a song, when its loudness measurement lands -
+      // a one-sample jump in level there was the audible "bụp".
+      glideTo(graph.trackGain.gain, activeGain, ctxRef.current.currentTime, GAIN_GLIDE_TC);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeGain]);
@@ -107,7 +126,10 @@ export default function useAudioEngine({
   function ensureContext() {
     if (ctxRef.current) return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AudioCtx();
+    // "playback": a bigger output buffer. Music does not need the lowest latency, and a small
+    // buffer is what underruns (crackle) when the main thread is busy. The party sync reads the
+    // resulting latency back through getOutputLatency().
+    const ctx = new AudioCtx({ latencyHint: "playback" });
     const masterGain = ctx.createGain();
     const playbackGain = ctx.createGain();
     const analyser = ctx.createAnalyser();
@@ -129,7 +151,7 @@ export default function useAudioEngine({
     analyserRef.current = analyser;
   }
 
-  function rampPlaybackGain(target) {
+  function rampPlaybackGain(target, seconds = PLAYBACK_FADE_SECONDS) {
     const ctx = ctxRef.current;
     const param = playbackGainRef.current?.gain;
     if (!ctx || !param) return false;
@@ -142,7 +164,7 @@ export default function useAudioEngine({
       param.cancelScheduledValues(now);
       param.setValueAtTime(currentValue, now);
     }
-    param.linearRampToValueAtTime(target, now + PLAYBACK_FADE_SECONDS);
+    param.linearRampToValueAtTime(target, now + seconds);
     return true;
   }
 
@@ -189,15 +211,27 @@ export default function useAudioEngine({
         callbacksRef.current.onTimeUpdate(audio.currentTime);
 
         if (crossfadingRef.current || !crossfadeEnabledRef.current) return;
-        const remaining = audio.duration - audio.currentTime;
-        if (
-          !Number.isFinite(remaining) ||
-          remaining > CROSSFADE_SECONDS ||
-          remaining <= 0
-        )
-          return;
         const next = nextTrackRef.current;
-        if (!next) return; // last track in the queue - let it play out naturally
+        // Only an MP3 can be faded into. A YouTube / no-audio song (a party queue can hold them) is
+        // reached by the normal end-of-track switch instead - fading into an empty source used to
+        // cut the current song short for nothing.
+        if (!next?.audioSrc) return; // last track, or nothing to fade into: let it play out
+        const remaining = audio.duration - audio.currentTime;
+        if (!Number.isFinite(remaining) || remaining <= 0) return;
+        if (remaining > CROSSFADE_SECONDS) {
+          // Not yet time to fade - but time to start fetching what comes next.
+          if (audio.currentTime >= Math.min(PRELOAD_AFTER_SECONDS, audio.duration * 0.25)) preloadNext(next);
+          return;
+        }
+        // Fade only into something that is ready to play. Starting the fade on an element that is
+        // still loading made the outgoing song fade to silence with nothing coming in (a gap or
+        // "stutter" at the song change). If it is still loading, wait - the next timeupdate asks
+        // again; with under a second left, go anyway. A source that failed to load is skipped:
+        // the song then just ends normally and the player hard-switches.
+        const incoming = audioRefs[otherKey(activeKeyRef.current)].current;
+        if (incoming?.error) return;
+        if (incoming && incoming.dataset.slug !== next.slug) preloadNext(next);
+        if ((incoming?.readyState ?? 0) < 3 && remaining > 1) return;
         startCrossfade(next, remaining);
       };
       const onLoadedMeta = () => {
@@ -228,6 +262,48 @@ export default function useAudioEngine({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Starts loading the NEXT song into the idle <audio> (silent: its gain is 0 and it is never
+   * played here), well before the fade. The fade used to set `src` and `play()` in the same
+   * breath, five seconds before the end - any network hiccup was then a gap or a stutter. */
+  function preloadNext(next) {
+    const idleKey = otherKey(activeKeyRef.current);
+    const idle = audioRefs[idleKey].current;
+    if (!idle || idle.dataset.slug === next.slug) return;
+    idle.dataset.slug = next.slug;
+    idle.preload = "auto";
+    idle.src = next.audioSrc;
+    idle.load();
+    graphFor(idleKey); // wired in silent now, not in the middle of the fade
+  }
+
+  /** Abandons a fade in progress (pause, seek, skip...): the outgoing track returns to its level,
+   * the incoming one is silenced and stopped. Without this the fade's own timer still fired a few
+   * seconds later and switched songs - even resumed playback - behind the user's back ("giật bài"). */
+  function cancelCrossfade() {
+    const state = crossfadeStateRef.current;
+    if (!state) return;
+    crossfadeStateRef.current = null;
+    crossfadingRef.current = false;
+    window.clearTimeout(crossfadeTimerRef.current);
+    crossfadeTimerRef.current = null;
+
+    const ctx = ctxRef.current;
+    const fromGraph = audioRefs[state.fromKey].current?._engineGraph;
+    const toGraph = audioRefs[state.toKey].current?._engineGraph;
+    if (ctx) {
+      const now = ctx.currentTime;
+      if (fromGraph) glideTo(fromGraph.trackGain.gain, activeGainRef.current, now, 0.05);
+      if (toGraph) glideTo(toGraph.trackGain.gain, 0, now, 0.03);
+    }
+    // Stop the incoming element once it is inaudible (it keeps its preloaded source).
+    window.setTimeout(() => {
+      const toAudio = audioRefs[state.toKey].current;
+      if (!toAudio || activeKeyRef.current === state.toKey) return;
+      toAudio.pause();
+      toAudio.currentTime = 0;
+    }, 150);
+  }
+
   function startCrossfade(next, availableSeconds) {
     ensureContext();
     crossfadingRef.current = true;
@@ -245,30 +321,47 @@ export default function useAudioEngine({
     );
     const now = ctxRef.current.currentTime;
 
-    toAudio.src = next.audioSrc;
+    const fromGain = activeGainRef.current;
+    const token = {};
+    crossfadeStateRef.current = { fromKey, toKey, token };
+
+    // Normally loaded already (preloadNext). Only a cold start - a short song, or the queue
+    // changed late - sets the source here, and the same source is never set twice: that would
+    // restart its download in the middle of the fade.
+    if (toAudio.dataset.slug !== next.slug) {
+      toAudio.dataset.slug = next.slug;
+      toAudio.src = next.audioSrc;
+    }
     toAudio.currentTime = 0;
-    if (toGraph) toGraph.trackGain.gain.setValueAtTime(0, now);
+
+    // Equal-power curves: constant loudness through the whole fade (a straight line dips ~3 dB in
+    // the middle). Each side is scaled to its own track's loudness correction.
+    const curves = equalPowerCurves(fromGain, targetGain);
+    const schedule = (graph, curve, from, to) => {
+      if (!graph) return;
+      const param = graph.trackGain.gain;
+      param.cancelScheduledValues(now);
+      try {
+        param.setValueCurveAtTime(curve, now, duration);
+      } catch {
+        param.setValueAtTime(from, now);
+        param.linearRampToValueAtTime(to, now + duration);
+      }
+    };
+    schedule(toGraph, curves.in, 0, targetGain);
+    schedule(fromGraph, curves.out, fromGain, 0);
     toAudio.play().catch(() => {});
 
-    if (fromGraph) {
-      fromGraph.trackGain.gain.cancelScheduledValues(now);
-      fromGraph.trackGain.gain.setValueAtTime(
-        fromGraph.trackGain.gain.value,
-        now,
-      );
-      fromGraph.trackGain.gain.linearRampToValueAtTime(0, now + duration);
-    }
-    if (toGraph) {
-      toGraph.trackGain.gain.cancelScheduledValues(now);
-      toGraph.trackGain.gain.linearRampToValueAtTime(
-        targetGain,
-        now + duration,
-      );
-    }
-
-    window.setTimeout(() => {
+    crossfadeTimerRef.current = window.setTimeout(() => {
+      crossfadeTimerRef.current = null;
+      if (crossfadeStateRef.current?.token !== token) return; // cancelled meanwhile
+      crossfadeStateRef.current = null;
       fromAudio.pause();
       fromAudio.currentTime = 0;
+      // The element that just finished still holds a whole decoded song: let go of it.
+      fromAudio.removeAttribute("src");
+      delete fromAudio.dataset.slug;
+      fromAudio.load();
       activeKeyRef.current = toKey;
       crossfadingRef.current = false;
       lastAutoAdvancedSlugRef.current = next.slug;
@@ -303,21 +396,34 @@ export default function useAudioEngine({
         lastAutoAdvancedSlugRef.current = null;
         return;
       }
+      // A song with no MP3 (a YouTube import, or one not uploaded yet) has nothing to load here -
+      // the caller shows the "no audio" state (see getPlaybackSource) and keeps the engine quiet.
+      if (!track?.audioSrc) {
+        cancelCrossfade();
+        return;
+      }
+      // A hard switch (skip / prev / queue click) abandons any fade that was running.
+      cancelCrossfade();
       ensureContext();
       const key = activeKeyRef.current;
       const audio = audioRefs[key].current;
       if (!audio) return;
+      audio.dataset.slug = track.slug;
       audio.src = track.audioSrc;
       audio.load();
       const graph = graphFor(key);
+      // Bring the level to this song's by a short glide, never a step (a step is a click).
       if (graph)
-        graph.trackGain.gain.setValueAtTime(
+        glideTo(
+          graph.trackGain.gain,
           activeGainRef.current,
           ctxRef.current.currentTime,
+          0.05,
         );
     },
 
     play() {
+      wantPlayingRef.current = true;
       if (pauseTimerRef.current) {
         window.clearTimeout(pauseTimerRef.current);
         pauseTimerRef.current = null;
@@ -371,6 +477,10 @@ export default function useAudioEngine({
     pause() {
       // A crossfade in progress should stop dead on manual pause rather
       // than keep fading in the background while the UI reads "paused".
+      wantPlayingRef.current = false;
+      // Abandoned, not just muted: the fade's own timer would otherwise still fire a few seconds
+      // later, switch songs and even resume playback behind a "paused" UI.
+      cancelCrossfade();
       const activeAudio = audioRefs[activeKeyRef.current].current;
       const otherAudio = crossfadingRef.current
         ? audioRefs[otherKey(activeKeyRef.current)].current
@@ -393,6 +503,26 @@ export default function useAudioEngine({
     seek(time) {
       const audio = audioRefs[activeKeyRef.current].current;
       if (!audio) return;
+      // A fade started for the old position no longer applies (the next timeupdate starts one
+      // again if the new position is still inside the fade window).
+      cancelCrossfade();
+      const level = playbackGainRef.current?.gain;
+      if (ctxRef.current && level && wantPlayingRef.current && !audio.paused && audio.readyState >= 1) {
+        // Audible seek: dip the level for a few milliseconds around the jump. Cutting a waveform
+        // mid-cycle is a click, and a held arrow key / a scrub made it a burst of them ("bụp bụp").
+        const requestedAt = performance.now();
+        rampPlaybackGain(0, SEEK_DIP_SECONDS);
+        window.clearTimeout(seekTimerRef.current);
+        seekTimerRef.current = window.setTimeout(() => {
+          seekTimerRef.current = null;
+          // The song kept playing during the dip: land where the requested position is NOW (the
+          // party's drift correction seeks to exact positions).
+          const elapsed = ((performance.now() - requestedAt) / 1000) * (audio.playbackRate || 1);
+          audio.currentTime = time + elapsed;
+          if (wantPlayingRef.current) rampPlaybackGain(1, SEEK_DIP_SECONDS * 2);
+        }, SEEK_DIP_SECONDS * 1000 + 5);
+        return;
+      }
       if (audio.readyState >= 1) {
         // HAVE_METADATA or better - safe to set immediately.
         audio.currentTime = time;
@@ -434,7 +564,10 @@ export default function useAudioEngine({
 
     setVolume(volume) {
       ensureContext();
-      if (masterGainRef.current) masterGainRef.current.gain.value = volume;
+      const master = masterGainRef.current;
+      if (!master) return;
+      // Smoothed: assigning `.value` per slider tick steps the level (zipper noise, clicks).
+      master.gain.setTargetAtTime(volume, ctxRef.current.currentTime, VOLUME_TC);
     },
 
     getAnalyser() {

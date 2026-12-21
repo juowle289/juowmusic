@@ -21,6 +21,10 @@ export default function useLyricPlayer(song) {
       artistName: song.artistName,
       coverSrc: song.coverSrc,
       audioSrc: song.audioSrc || '',
+      // YouTube-imported song (no MP3): only these three fields are passed on, for the listening party.
+      sourceType: song.sourceType || '',
+      videoId: song.videoId || '',
+      durationSec: song.durationSec || 0,
       vinylDiskSrc: DEFAULT_VINYL,
     };
 
