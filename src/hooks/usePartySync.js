@@ -14,7 +14,8 @@ import { db } from '@/firebaseFirestore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getServerNow, startClockSync, useClockStore } from '@/lib/clockSync';
 import { usePartyMetrics } from '@/lib/partyMetrics';
-import { expectedPosition, planCorrection, smoothDrift, SYNC_PARAMS, YT_SYNC_PARAMS } from '@/lib/syncMath';
+import { expectedPosition, planCorrection, smoothDrift, SYNC_PARAMS, YT_SYNC_PARAMS, IOS_SYNC_PARAMS } from '@/lib/syncMath';
+import { isIOSDevice } from '@/utils/playbackEngine';
 import { isYouTubeSong, partySongFields } from '@/lib/partySong';
 import { ensureFirebaseUser } from '@/lib/ensureAuth';
 import { usePartyHostStore } from '@/lib/partyHostStore';
@@ -29,9 +30,14 @@ const defined = (v) => {
   }
   return v;
 };
-// After a hard seek, wait this long before judging drift again (the element
-// needs a moment to land on the new position - longer on iPhone, which re-buffers).
-const SEEK_SETTLE_MS = SYNC_PARAMS.settleMs;
+// After a hard seek, wait this long (params.settleMs) before judging drift again: the element
+// needs a moment to land on the new position - longer on iPhone, which re-buffers.
+/** Steering parameters for this device and song (see syncMath). A YouTube video is corrected by
+ * seeks alone and loosely; an iPhone never gets its playbackRate touched and seeks rarely. */
+function syncParamsFor(song) {
+  if (isYouTubeSong(song)) return YT_SYNC_PARAMS;
+  return isIOSDevice() ? IOS_SYNC_PARAMS : SYNC_PARAMS;
+}
 // How often a guest compares its playback with the host's extrapolated position.
 const CONTROL_MS = 250;
 // A host-initiated jump (scrub) bigger than this is broadcast immediately.
@@ -146,7 +152,8 @@ export function usePartySync(partyId, role, displayName) {
       const store = usePlayerStore.getState();
       const sync = store.syncApi;
       if (!p?.song || !p.isPlaying || !sync || store.currentSong?.slug !== p.song.slug) return;
-      if (performance.now() - lastSeekAtRef.current < SEEK_SETTLE_MS) return;
+      const params = syncParamsFor(store.currentSong);
+      if (performance.now() - lastSeekAtRef.current < params.settleMs) return;
       // Guests don't control playback: if something paused it locally, resume.
       if (!store.isPlaying) {
         store.setPlaying(true);
@@ -160,9 +167,7 @@ export function usePartySync(partyId, role, displayName) {
       // the raw value: it is a real jump, not noise.
       const planState = planRef.current;
       driftEmaRef.current = planState.first ? drift : smoothDrift(driftEmaRef.current, drift);
-      // A YouTube video can only change speed in coarse steps and seeks cost a re-buffer,
-      // so it is corrected by (rarer) seeks alone, with a looser tolerance.
-      const params = isYouTubeSong(store.currentSong) ? YT_SYNC_PARAMS : SYNC_PARAMS;
+      // Which steering applies (YouTube / iPhone / everything else) is decided in syncParamsFor.
       const plan = planCorrection(driftEmaRef.current, performance.now(), planState, params);
       planRef.current = plan.state;
       const decision = plan;

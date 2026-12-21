@@ -33,6 +33,45 @@ export function getPlaybackSource(song) {
 }
 
 /* ---------------------------------------------------------------------------
+ * 1b. Device policy
+ * ------------------------------------------------------------------------ */
+
+/** iPhone / iPad. Every iOS browser is WebKit; iPadOS reports itself as a Mac with a touch screen. */
+export function isIOSDevice() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/**
+ * On iOS the <audio> elements play DIRECTLY: no createMediaElementSource, no Web Audio graph.
+ *
+ * Why: routing an element through an AudioContext makes iOS Safari feed the output from the
+ * context (resampled to the device rate, dependent on the context staying `running` - the engine
+ * already needs a workaround for iOS "interrupting" it), on top of the media pipeline that is
+ * already streaming the MP3. In a listening party that is exactly where it hurts: the element is
+ * seeked and re-buffered while the graph keeps pulling from it. Direct output removes that whole
+ * layer.
+ *
+ * What is given up on iOS: loudness normalisation, the crossfade (it IS the gain ramps), the
+ * fade-in/out on play/pause, and the in-app volume slider (iOS ignores `audio.volume` anyway; the
+ * hardware buttons set the level). An element that was ever connected to a graph can never be
+ * disconnected, so this is decided once per device, not per route. Flip to false to go back.
+ */
+export const IOS_DIRECT_OUTPUT = true;
+export const usesDirectOutput = () => IOS_DIRECT_OUTPUT && isIOSDevice();
+
+/**
+ * Downloading and fully decoding an MP3 only to draw a waveform / measure loudness is skipped on
+ * iOS (RAM and main thread: a 4-minute song decodes to ~85 MB) and inside a listening party,
+ * where the main thread and the network belong to keeping playback in sync.
+ */
+export function analysisDisabled() {
+  if (typeof window === 'undefined') return true;
+  return isIOSDevice() || /^\/party(\/|$)/.test(window.location.pathname);
+}
+
+/* ---------------------------------------------------------------------------
  * 2. Click-free level changes
  * ------------------------------------------------------------------------ */
 
@@ -119,6 +158,9 @@ export function requestAnalysis(src) {
   if (!src) return { promise: Promise.resolve(null), release() {} };
   const hit = results.get(src);
   if (hit) return { promise: Promise.resolve(hit), release() {} };
+  // Not measured yet, and not worth the cost here (see analysisDisabled): playback does not
+  // depend on it - the seek bar stays plain and the loudness stays 1.
+  if (analysisDisabled()) return { promise: Promise.resolve(null), release() {} };
 
   let job = jobs.get(src);
   if (!job) {
