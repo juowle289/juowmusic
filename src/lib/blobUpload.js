@@ -52,8 +52,9 @@ export async function uploadAdminFile(file, folder, onProgress, { fileName } = {
   const blob = await upload(`${folder}/${finalName}`, file, {
     access: 'public',
     handleUploadUrl: '/api/blob-upload',
-    clientPayload: undefined,
-    headers: { Authorization: `Bearer ${idToken}` },
+    // @vercel/blob 0.27 ignores a `headers` option, so the ID token travels in
+    // clientPayload (read by api/blob-upload.js).
+    clientPayload: idToken,
     onUploadProgress: onProgress ? ({ percentage }) => onProgress(percentage) : undefined,
   });
 

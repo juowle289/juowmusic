@@ -33,11 +33,17 @@ const ALLOWED_PATH = /^(songs|artists|countries|images\/Artist)\/[a-z0-9._/-]+$/
  * to this Vercel project (BLOB_READ_WRITE_TOKEN) and ADMIN_EMAILS to be set.
  */
 export default async function handler(request, response) {
-  try {
-    await requireAdmin(request);
-  } catch (err) {
-    response.status(401).json({ error: err.message || 'Unauthorized' });
-    return;
+  // Only the browser's token request needs an admin. The upload-completed callback comes from
+  // Vercel without any ID token; handleUpload verifies its x-vercel-signature instead.
+  if (request.body?.type !== 'blob.upload-completed') {
+    // The ID token arrives in clientPayload: @vercel/blob 0.27 `upload()` can't send headers.
+    const idToken = request.body?.payload?.clientPayload;
+    try {
+      await requireAdmin({ headers: { authorization: idToken ? `Bearer ${idToken}` : '' } });
+    } catch (err) {
+      response.status(401).json({ error: err.message || 'Unauthorized' });
+      return;
+    }
   }
 
   try {
