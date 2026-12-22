@@ -10,7 +10,7 @@
 ## judo02 (PlaybackEngine / Party / History)
 - Status: DONE
 - Scope (Locked): `src/components/party/`, `src/services/historyService.js`, `src/utils/playbackEngine.js`
-- Updated: `admin-song-media` (user giao): `components/admin/AudioUploadField.jsx` (mới: kéo-thả, stage, đổi tên, upload khi bấm, preview chỉ khi bấm), `components/admin/FileUploadField.jsx`, `pages/admin/AdminSongForm.jsx`; vá `hooks/useAudioEngine.js` (`resetRate` trên iOS, `pendingSeekRef`/`dropPendingSeek`). Trước đó: `hooks/usePartySync.js` (fallback dùng `getServerNow`, metrics thêm `local`/`expected`).
+- Updated: fix 401 upload Blob (`src/lib/blobUpload.js`, `api/blob-upload.js`, user giao, chờ test). Trước đó `admin-song-media` (user giao): `components/admin/AudioUploadField.jsx` (mới: kéo-thả, stage, đổi tên, upload khi bấm, preview chỉ khi bấm), `components/admin/FileUploadField.jsx`, `pages/admin/AdminSongForm.jsx`; vá `hooks/useAudioEngine.js` (`resetRate` trên iOS, `pendingSeekRef`/`dropPendingSeek`). Trước đó: `hooks/usePartySync.js` (fallback dùng `getServerNow`, metrics thêm `local`/`expected`).
 - Next: Chờ user build & test; iPhone chạy trước host chưa rõ nguyên nhân (cần số đo Local/Expected, panel chưa hiển thị).
 
 ## judo03 (RecSys / API / Python Eval)
@@ -32,6 +32,7 @@
 - Đăng nhập/đăng ký là popup (`useAuthModal().openAuth('login'|'signup')`); `/login`, `/signup` chỉ redirect về `/` rồi mở popup. Đừng `navigate('/login')`.
 - iOS: outside-click dùng `pointerdown` (không `mousedown`), input >=16px (rule chung `index.css`), tránh `AnimatePresence mode="wait"` cho danh sách (co trang làm scroll nhảy), `100dvh` thay `100vh`.
 - Search chỉ thấy bài/nghệ sĩ `published` trong `meta/publicIndex`; draft thì vô hình. `commitImport` rebuild index nền mỗi lần gọi, 2 lần chồng nhau có thể ghi đè index cũ -> sau nhiều commit liên tiếp phải `await rebuildPublicIndex()` 1 lần cuối.
+- Upload Blob: `@vercel/blob` 0.27 `upload()` bỏ qua `headers` -> ID token gửi qua `clientPayload`; callback `blob.upload-completed` không có token (xác thực bằng chữ ký), đừng chặn bằng `requireAdmin`.
 - `api/*` cần Bearer Firebase ID token (`requireUser`): client gọi qua `auth.currentUser.getIdToken()` (xem `adminUsersApi.js`, `MetadataAutofill.fetchGenius`); fetch trần sẽ 401.
 
 - Genius trả `description.plain === "?"` hoặc rất ngắn khi chưa ai viết About: `api/genius.js` coi < 80 ký tự là rỗng và fallback Wikipedia (vi rồi en); ảnh mặc định `default_*` bị bỏ.
@@ -39,6 +40,7 @@
 - Cold-Start UI: `users/{uid}.taste = { artists: [artistKey], genres: [], skipped, version: 1 }`; `artistKey` = `slugify(nghệ sĩ đầu tiên)` (khớp `artistId` mà `lib/personalRecs.js` đưa vào engine). Client không dùng item-CF (rules chỉ cho đọc history của chính mình); engine chỉ có `seedArtists`, genre được quy ra nghệ sĩ cùng genre.
 
 ## Handoff / Gaps (xử lý xong thì xóa)
+- [judo02 -> judo03] Theo user giao, đã sửa `api/blob-upload.js` (trong scope của bạn): đọc token từ `clientPayload`, bỏ qua check admin cho callback `blob.upload-completed`.
 - [judo02 -> judo01] Theo yêu cầu user (chưa đọc BOARD lúc đó) đã sửa ngoài scope: `pages/` (Home, Explore, Artist, Profile, LyricPage, bỏ Login/Signup -> `components/auth/`), `components/ui/dialog.jsx`, `admin/Select|Pagination`, `import/*`. Cần review/merge.
 - [judo02 -> judo01] Chưa rà mobile `/admin`; `DataTable` (My imports ở Profile) vẫn cuộn ngang trên điện thoại.
 - [judo02 -> judo03] `services/historyService.js` xong (`ListeningSession`, `recordHistoryEvent`) nhưng CHƯA có nơi gọi (chờ nối vào player/party). Host skip KHÔNG được ghi (theo quyết định đã chốt + yêu cầu user) nên không có `meta.byHost`.
