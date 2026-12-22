@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { FOCUS_SEARCH_EVENT } from '@/lib/shortcuts';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Eye, Search, X } from 'lucide-react';
+import { Eye, MicVocal, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/components/ThemeProvider';
 import { searchAll } from '@/data/songs';
+import { ALL_ARTISTS } from '@/data/recommendedArtists';
 import { probeSongBySlug, usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 import { handleImageError } from '@/lib/imageFallback';
@@ -20,6 +21,11 @@ import { handleImageError } from '@/lib/imageFallback';
  * page jumping back to the top the moment you clicked the search icon.
  * A plain absolutely-positioned dropdown avoids that entirely.
  */
+/** Built-in artists have no genre on their search entry; admin-created ones do. */
+function genreOf(artist) {
+  return artist.genre || ALL_ARTISTS.find((a) => a.name === artist.nameArtist)?.genre || '';
+}
+
 /** `fixedLook`: keep the dark dropdown regardless of light/dark mode (the
  * header on /lyrics and /artist, and over the Home hero photo). */
 export default function SearchBox({ fixedLook = true }) {
@@ -193,7 +199,7 @@ export default function SearchBox({ fixedLook = true }) {
             className={cn(
               'absolute right-0 top-[calc(100%+0.75rem)] w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-[2px] border text-juow-soft shadow-2xl',
               glass
-                ? 'border-white/25 bg-[#26241f]/70 backdrop-blur-2xl [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]'
+                ? 'border-white/25 bg-[#3b3a40]/85 backdrop-blur-2xl [--color-juow-soft:#f5f5fc] [--color-juow-accent:#ffffff] [--page-fg:#fff]'
                 : fixedLook
                   ? 'border-white/10 bg-black [--color-juow-soft:#f5f5fc] [--color-juow-accent:#feec93] [--page-fg:#fff]'
                   : 'border-page-fg/10 bg-page',
@@ -226,7 +232,10 @@ export default function SearchBox({ fixedLook = true }) {
                         <img src={item.avtArtist} alt="" className="size-12 rounded-full object-cover" onError={handleImageError} />
                         <div className="min-w-0">
                           <p className="truncate font-[family-name:var(--font-anton)]">{item.nameArtist}</p>
-                          <p className="text-sm opacity-80">Artist · Pop</p>
+                          <p className="flex items-center gap-1.5 truncate text-sm opacity-80">
+                            <MicVocal className="size-3.5 shrink-0" aria-hidden />
+                            <span className="truncate">{genreOf(item) ? `Artist · ${genreOf(item)}` : 'Artist'}</span>
+                          </p>
                         </div>
                       </>
                     ) : (

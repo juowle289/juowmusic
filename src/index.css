@@ -625,14 +625,32 @@ html.glass .lyric-page {
   background: transparent;
   color: #ffffff;
 }
-/* Readable frosted panel behind the page content (the blobs alone are too busy
-   to read text on). The hero above keeps its own gradient. */
+/* Readable frosted panel behind the page content (the blobs alone are too busy to read text on).
+   It is a ::before layer masked to fade in from nothing over its first few rem, so the hero above melts
+   into it - no hard edge, no hairline. The hero above keeps its own gradient. */
 html.glass .artist-page main,
 html.glass .lyric-page main {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+html.glass .artist-page main::before,
+html.glass .lyric-page main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background: linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.06)), rgba(40, 39, 46, 0.28);
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
   -webkit-backdrop-filter: blur(24px) saturate(1.35);
   backdrop-filter: blur(24px) saturate(1.35);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 9rem);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 9rem);
+}
+/* "Inverted" pills (bg-detail-fg + text-detail): the detail background is transparent here, so the text
+   would vanish on the white pill. */
+html.glass .text-detail {
+  color: #111111;
 }
 html.glass .artist-page [class*="bg-detail-card"],
 html.glass .lyric-page [class*="bg-detail-card"] {

@@ -61,6 +61,7 @@ export default function useAudioEngine({
   const crossfadeTimerRef = useRef(null);
   const crossfadeStateRef = useRef(null); // { fromKey, toKey, token } while a fade is running
   const seekTimerRef = useRef(null);
+  const pendingSeekRef = useRef(null); // { time, at } while a dipped seek waits to be applied
   const wantPlayingRef = useRef(false); // what the user asked for (the <audio> may lag behind it)
   // iOS: the elements play straight to the output - no AudioContext, no Web Audio graph (see
   // usesDirectOutput). Everything that needs the graph (loudness glide, fades, crossfade, master
@@ -201,6 +202,23 @@ export default function useAudioEngine({
 
   function otherKey(key) {
     return key === "A" ? "B" : "A";
+  }
+
+  /** iOS only: make sure the element really plays at normal speed (see IOS_SYNC_PARAMS). */
+  function resetRate(audio) {
+    if (!directRef.current || !audio) return;
+    if (audio.defaultPlaybackRate !== 1) audio.defaultPlaybackRate = 1;
+    if (audio.playbackRate !== 1) audio.playbackRate = 1;
+  }
+
+  /** Forgets a dipped seek that has not been applied yet, so its timer cannot fire later (on the
+   * next song, or over a newer seek). Brings the level back if the dip had lowered it. */
+  function dropPendingSeek() {
+    if (seekTimerRef.current === null) return;
+    window.clearTimeout(seekTimerRef.current);
+    seekTimerRef.current = null;
+    pendingSeekRef.current = null;
+    if (wantPlayingRef.current) rampPlaybackGain(1, SEEK_DIP_SECONDS * 2);
   }
 
   // --- Wire up permanent per-element listeners once on mount --------------
@@ -409,6 +427,7 @@ export default function useAudioEngine({
       }
       // A hard switch (skip / prev / queue click) abandons any fade that was running.
       cancelCrossfade();
+      dropPendingSeek(); // a seek still waiting belongs to the previous song
       ensureContext();
       const key = activeKeyRef.current;
       const audio = audioRefs[key].current;
@@ -416,6 +435,7 @@ export default function useAudioEngine({
       audio.dataset.slug = track.slug;
       audio.src = track.audioSrc;
       audio.load();
+      resetRate(audio);
       const graph = graphFor(key);
       // Bring the level to this song's by a short glide, never a step (a step is a click).
       if (graph)
@@ -440,9 +460,11 @@ export default function useAudioEngine({
       const audio = audioRefs[activeKeyRef.current].current;
       // `err` tells a browser autoplay block (NotAllowedError: nobody has clicked
       // the page yet) apart from a harmless interruption (play() cut short by pause()).
+      resetRate(audio);
       audio
         ?.play()
         .then(() => {
+          resetRate(audio);
           callbacksRef.current.onPlaybackStarted?.();
           // The element is "playing" but, if the context never got running, nothing is audible.
           if (ctx && ctx.state !== "running") {
@@ -511,15 +533,17 @@ export default function useAudioEngine({
       // A fade started for the old position no longer applies (the next timeupdate starts one
       // again if the new position is still inside the fade window).
       cancelCrossfade();
+      dropPendingSeek(); // the newest seek wins
       const level = playbackGainRef.current?.gain;
       if (ctxRef.current && level && wantPlayingRef.current && !audio.paused && audio.readyState >= 1) {
         // Audible seek: dip the level for a few milliseconds around the jump. Cutting a waveform
         // mid-cycle is a click, and a held arrow key / a scrub made it a burst of them ("bụp bụp").
         const requestedAt = performance.now();
         rampPlaybackGain(0, SEEK_DIP_SECONDS);
-        window.clearTimeout(seekTimerRef.current);
+        pendingSeekRef.current = { time, at: requestedAt };
         seekTimerRef.current = window.setTimeout(() => {
           seekTimerRef.current = null;
+          pendingSeekRef.current = null;
           // The song kept playing during the dip: land where the requested position is NOW (the
           // party's drift correction seeks to exact positions).
           const elapsed = ((performance.now() - requestedAt) / 1000) * (audio.playbackRate || 1);
@@ -547,7 +571,12 @@ export default function useAudioEngine({
     /** Live playback position (s) of the audible element - finer than the
      * ~4 Hz timeupdate events, which Listening Party sync needs. */
     getCurrentTime() {
-      return audioRefs[activeKeyRef.current].current?.currentTime ?? 0;
+      const audio = audioRefs[activeKeyRef.current].current;
+      // While a seek waits out its dip the element still reports the OLD position; the party host
+      // broadcasts this value right after seeking, so report where it is going instead.
+      const pending = pendingSeekRef.current;
+      if (pending && audio) return pending.time + ((performance.now() - pending.at) / 1000) * (audio.playbackRate || 1);
+      return audio?.currentTime ?? 0;
     },
 
     /** Listening Party drift correction: a few-percent speed change is

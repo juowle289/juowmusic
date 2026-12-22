@@ -5,6 +5,9 @@ import { cn } from '@/lib/utils';
 export default function QASection({ items, accentColor }) {
   const [openIndex, setOpenIndex] = useState(null);
 
+  // Nothing to ask -> no Q&A block (and no empty heading).
+  if (!items?.length) return null;
+
   return (
     <section
       id="qa"

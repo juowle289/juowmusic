@@ -117,7 +117,13 @@ export function usePartySync(partyId, role, displayName) {
     if (typeof p.sampledAt === 'number') {
       return expectedPosition({ position: p.position ?? 0, sampledAt: p.sampledAt, isPlaying: p.isPlaying }, getServerNow()) + latencyShift;
     }
-    const elapsed = p.isPlaying && p.updatedAt ? (Date.now() - p.updatedAt.toMillis()) / 1000 : 0;
+    // A room written by an older build has no `sampledAt`. Its `updatedAt` is a Firestore SERVER
+    // timestamp, so it is compared with the shared (offset-corrected) clock - never with the raw
+    // Date.now(), which would put this device's own clock error straight into the position. A write
+    // that is still pending has no server time yet (null): then the position as written is the best
+    // there is, instead of guessing from a local estimate.
+    const writtenAt = typeof p.updatedAt?.toMillis === 'function' ? p.updatedAt.toMillis() : null;
+    const elapsed = p.isPlaying && writtenAt ? Math.max(0, getServerNow() - writtenAt) / 1000 : 0;
     return Math.max(0, (p.position ?? 0) + elapsed) + latencyShift;
   };
 
@@ -184,7 +190,10 @@ export function usePartySync(partyId, role, displayName) {
         appliedRateRef.current = decision.rate;
         rateChanged = true;
       }
-      usePartyMetrics.getState().record({ t: Date.now(), drift: drift * 1000, rate: appliedRateRef.current, action: decision.action, rateChanged });
+      // `local` and `expected` (s) are kept next to the drift so the diagnostics panel can show WHERE
+      // an error comes from: expected vs the host's own clock = the clock maths; local vs expected
+      // = how this device actually plays.
+      usePartyMetrics.getState().record({ t: Date.now(), drift: drift * 1000, rate: appliedRateRef.current, action: decision.action, rateChanged, local: expected + drift, expected });
     }, CONTROL_MS);
     return () => {
       clearInterval(id);

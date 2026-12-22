@@ -476,12 +476,11 @@ function SongFormInner({ id }) {
 
       {tab === 'Q&A' && <QaListField value={form.qa} onChange={(v) => set('qa', v)} />}
 
-      {tab === 'Media' && (
-        <div className="space-y-5">
-          <FileUploadField label="Cover art" kind="image" value={form.coverSrc} onChange={(v) => set('coverSrc', v)} folder="songs/covers" />
-          <FileUploadField label="Audio file" kind="audio" value={form.audioSrc} onChange={(v) => set('audioSrc', v)} folder="songs/audio" />
-        </div>
-      )}
+      {/* Always mounted (only hidden): a file waiting to be uploaded must survive a look at another tab. */}
+      <div className={cn('space-y-5', tab !== 'Media' && 'hidden')}>
+        <FileUploadField label="Cover art" kind="image" value={form.coverSrc} onChange={(v) => set('coverSrc', v)} folder="songs/covers" />
+        <FileUploadField label="Audio file" kind="audio" value={form.audioSrc} onChange={(v) => set('audioSrc', v)} folder="songs/audio" />
+      </div>
 
       {errors.length > 0 && (
         <ul className="mt-5 space-y-1 rounded-[2px] border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">

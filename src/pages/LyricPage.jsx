@@ -259,6 +259,8 @@ export default function LyricPage() {
   // Personal picks first, topped up with the usual same-artist / popular list (no duplicates); the
   // song being read is never in either. Guests and brand-new accounts just get the usual list.
   const isPersonalized = Boolean(personalRecs?.length);
+  // No About text -> no About section (and no "More" button in the hero pointing at it).
+  const hasAbout = Boolean(song.aboutHtml?.replace(/<[^>]*>/g, "").trim());
   const baseRecs = song.recommended ?? [];
   const recs = isPersonalized
     ? [...personalRecs, ...baseRecs.filter((r) => !personalRecs.some((p) => p.link === r.link))].slice(0, 5)
@@ -362,7 +364,7 @@ export default function LyricPage() {
                 dangerouslySetInnerHTML={{ __html: song.producerHtml }}
               />
 
-              <div className="mt-4 hidden max-w-xl md:block">
+              <div className={cn("mt-4 hidden max-w-xl", hasAbout && "md:block")}>
                 {/* Clamped to exactly 3 lines - the browser appends its own
                     "…" on whichever line the text gets cut off at. Width is
                     free (bounded only by the max-w-xl wrapper above), only
@@ -461,6 +463,7 @@ export default function LyricPage() {
 
         {/* Full width of main's content box (up to where the aside above ends),
             not the narrower 60% column the original design used. */}
+        {hasAbout && (
         <section
           id="about"
           className="about scroll-mt-24 mb-12 border-b-[0.3em] px-4 py-12 sm:px-8 md:w-3/5 md:px-0"
@@ -472,6 +475,7 @@ export default function LyricPage() {
             dangerouslySetInnerHTML={{ __html: song.aboutHtml }}
           />
         </section>
+        )}
 
         <QASection items={song.qa} accentColor={sectionBorderAccent} />
         <Comments slug={song.slug} accentColor={sectionBorderAccent} />
