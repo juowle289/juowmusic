@@ -1,17 +1,22 @@
 import { useRef, useState } from 'react';
-import { Loader2, Music4, Upload, X } from 'lucide-react';
+import { Loader2, Upload, X } from 'lucide-react';
+import AudioUploadField from '@/components/admin/AudioUploadField';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { uploadAdminFile, validateUploadFile } from '@/lib/blobUpload';
 import { cn } from '@/lib/utils';
 
 /**
- * A URL field that can also be filled by uploading a file straight to
- * Vercel Blob. Works for both images (shows a thumbnail) and audio (shows a
- * player) - pass `kind="image"` or `kind="audio"`. With `fileName` the
- * upload is stored as `<folder>/<fileName>.<ext>` (replacing an earlier one).
+ * A URL field that can also be filled by uploading a file straight to Vercel Blob. Pass
+ * `kind="image"` or `kind="audio"`; audio has its own field (drag & drop, rename before upload,
+ * preview on demand - see AudioUploadField). For images, with `fileName` the upload is stored as
+ * `<folder>/<fileName>.<ext>` (replacing an earlier one).
  */
-export default function FileUploadField({ label, value, onChange, folder, kind = 'image', accept, fileName }) {
+export default function FileUploadField(props) {
+  return props.kind === 'audio' ? <AudioUploadField {...props} /> : <ImageUploadField {...props} />;
+}
+
+function ImageUploadField({ label, value, onChange, folder, kind = 'image', accept, fileName }) {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -51,19 +56,13 @@ export default function FileUploadField({ label, value, onChange, folder, kind =
       {label && <p className="mb-1.5 text-xs font-medium text-muted-foreground">{label}</p>}
 
       <div className="flex items-start gap-3">
-        {kind === 'image' ? (
-          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30">
-            {value ? (
-              <img src={value} alt="" className="size-full object-cover" />
-            ) : (
-              <Upload className="size-5 text-muted-foreground" />
-            )}
-          </div>
-        ) : (
-          <div className="flex size-16 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/30">
-            <Music4 className="size-5 text-muted-foreground" />
-          </div>
-        )}
+        <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30">
+          {value ? (
+            <img src={value} alt="" className="size-full object-cover" />
+          ) : (
+            <Upload className="size-5 text-muted-foreground" />
+          )}
+        </div>
 
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex gap-2">
@@ -99,7 +98,7 @@ export default function FileUploadField({ label, value, onChange, folder, kind =
           <input
             ref={inputRef}
             type="file"
-            accept={accept ?? (kind === 'image' ? 'image/*' : 'audio/*')}
+            accept={accept ?? 'image/*'}
             className="hidden"
             onChange={(e) => handleFile(e.target.files?.[0])}
           />
@@ -113,7 +112,6 @@ export default function FileUploadField({ label, value, onChange, folder, kind =
             </div>
           )}
           {error && <p className="text-xs text-destructive">{error}</p>}
-          {kind === 'audio' && value && <audio src={value} controls className="h-8 w-full" />}
         </div>
       </div>
     </div>

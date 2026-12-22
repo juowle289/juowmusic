@@ -19,6 +19,7 @@ import { useAuthModal } from '@/context/AuthModalContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { logActivity } from '@/utils/activityLog';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/textarea';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -26,6 +27,12 @@ import Toast from '@/components/Toast';
 import useToast from '@/hooks/useToast';
 
 const PAGE_SIZE = 6;
+
+// One look for every comment field / button, in all three themes (light, dark, glass): colours come from the
+// detail-* tokens, so nothing is hard-coded black.
+const FIELD =
+  'rounded-[3px] border-detail-fg/20 bg-detail-card px-3 py-2.5 text-detail-fg shadow-none placeholder:text-detail-fg/45 focus-visible:border-detail-fg/60 focus-visible:ring-0 dark:bg-detail-card';
+const BTN = 'gap-1.5 rounded-[3px] bg-detail-fg text-detail hover:bg-detail-fg hover:opacity-85 disabled:opacity-40';
 
 /** Same small circular icon-avatar the header uses next to the account
  * name - not the account's Google photo, not an initial letter. Uploading
@@ -39,7 +46,7 @@ function CommentAvatar({ small }) {
   );
 }
 function cnAvatar(small) {
-  return `grid ${small ? 'size-7' : 'size-9'} shrink-0 place-items-center rounded-full bg-juow-soft text-detail-fg`;
+  return `grid ${small ? 'size-7' : 'size-9'} shrink-0 place-items-center rounded-full bg-juow-soft text-black`;
 }
 
 function formatRelativeTime(date) {
@@ -101,10 +108,10 @@ function CommentRow({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 rows={2}
-                className="min-h-16 rounded-[2px] border-detail-fg/15 bg-detail-card text-detail-fg"
+                className={cn('min-h-16', FIELD)}
               />
               <div className="flex gap-2">
-                <Button type="button" size="sm" onClick={() => onSaveEdit(draft)} disabled={!draft.trim()} className="gap-1 rounded-[2px] bg-black text-white hover:bg-juow-accent hover:text-detail-fg">
+                <Button type="button" size="sm" onClick={() => onSaveEdit(draft)} disabled={!draft.trim()} className={BTN}>
                   <Check className="size-3.5" /> {t('comments.menu.save')}
                 </Button>
                 <Button type="button" size="sm" variant="outline" onClick={onCancelEdit} className="gap-1 rounded-[2px] border-detail-fg/15">
@@ -162,7 +169,7 @@ function CommentRow({
             onChange={(e) => setReplyDraft(e.target.value)}
             placeholder={t('comments.replyPlaceholder')}
             rows={2}
-            className="min-h-14 flex-1 rounded-[2px] border-detail-fg/15 bg-detail-card text-sm text-detail-fg placeholder:text-detail-fg/40"
+            className={cn('min-h-14 flex-1 text-sm', FIELD)}
           />
           <div className="flex flex-col gap-1.5 self-end">
             <Button
@@ -170,7 +177,7 @@ function CommentRow({
               size="sm"
               onClick={() => onSubmitReply(replyDraft)}
               disabled={!replyDraft.trim()}
-              className="rounded-[2px] bg-black text-white hover:bg-black/80"
+              className={BTN}
             >
               {t('comments.replySubmit')}
             </Button>
@@ -433,23 +440,24 @@ export default function Comments({ slug, accentColor }) {
         )}
 
         {user ? (
-          <form onSubmit={handleSubmit} className="flex gap-3">
-            <Textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder={t('comments.placeholder')}
-              rows={3}
-              className="min-h-24 flex-1 rounded-[2px] border-detail-fg/15 bg-detail-card text-detail-fg placeholder:text-detail-fg/40"
-            />
-            <Button
-              type="submit"
-              size="icon-lg"
-              disabled={submitting || !text.trim()}
-              className="shrink-0 self-end rounded-[2px] bg-black text-juow-soft hover:bg-black/80 disabled:opacity-50"
-              aria-label="Submit comment"
-            >
-              <Send className="size-5" />
-            </Button>
+          <form onSubmit={handleSubmit} className="flex items-start gap-3">
+            <CommentAvatar />
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[4px] border border-detail-fg/20 bg-detail-card transition-colors focus-within:border-detail-fg/60">
+              <Textarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={t('comments.placeholder')}
+                rows={3}
+                maxLength={2000}
+                className="min-h-24 resize-none rounded-none border-0 bg-transparent px-3.5 py-3 text-detail-fg shadow-none placeholder:text-detail-fg/45 focus-visible:ring-0 dark:bg-transparent"
+              />
+              <div className="flex items-center justify-between gap-3 border-t border-detail-fg/10 px-3 py-2">
+                <span className="text-xs tabular-nums text-detail-fg/45">{text.length}/2000</span>
+                <Button type="submit" size="sm" disabled={submitting || !text.trim()} className={BTN} aria-label="Submit comment">
+                  <Send className="size-4" /> Post
+                </Button>
+              </div>
+            </div>
           </form>
         ) : (
           <p className="text-center text-sm text-detail-fg/60">
