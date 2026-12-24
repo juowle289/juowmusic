@@ -100,11 +100,11 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
     <div className={cn('mx-auto flex flex-col items-center text-center', widthClass)} style={{ '--cover-h': cover, '--video-w': videoWidth }}>
       {isYouTube ? (
         // The video is shown as it is - unobscured and uncropped, never as a backdrop.
-        <div className="w-full">
+        <div className="w-full" data-yt-stage>
           <PartyYouTube song={song} isHost={isHost} />
         </div>
       ) : (
-        <div className="relative aspect-square w-full shrink-0 lg:aspect-auto lg:h-[var(--cover-h)]">
+        <div className={cn('relative aspect-square shrink-0 lg:aspect-auto lg:h-[var(--cover-h)] lg:w-full', compact ? 'w-full' : 'w-[clamp(8rem,calc(100dvh-26rem),100%)]')}>
           {song && (
             <>
               {/* Soft glow in the cover's own colours, and the site's vinyl sliding out from behind it. */}
@@ -140,10 +140,10 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
       )}
 
       {/* Title */}
-      <div className="mt-5 w-full lg:mt-6">
+      <div className="mt-3 w-full lg:mt-6">
         {song ? (
           <>
-            <h2 className={cn('font-[family-name:var(--font-anton)] leading-[0.95]', compact ? 'text-2xl lg:text-[clamp(1.4rem,3.4vh,2rem)]' : 'text-3xl sm:text-4xl lg:text-[clamp(1.75rem,4.4vh,3rem)]')}>{song.songTitle}</h2>
+            <h2 className={cn('font-[family-name:var(--font-anton)] leading-[0.95]', compact ? 'text-2xl lg:text-[clamp(1.4rem,3.4vh,2rem)]' : 'text-2xl sm:text-4xl lg:text-[clamp(1.75rem,4.4vh,3rem)]')}>{song.songTitle}</h2>
             <p className="mt-2 text-base text-white/65">{song.artistName}</p>
           </>
         ) : (
@@ -160,7 +160,7 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
       </div>
 
       {/* Progress */}
-      <div className="mt-4 w-full lg:mt-5">
+      <div className="mt-2 w-full lg:mt-5">
         <Range value={currentTime} max={duration} disabled={!isHost || !song} label="Seek" onChange={(t) => store.getState().requestSeek(t)} />
         <div className="mt-1 flex justify-between font-mono text-[0.7rem] tabular-nums text-white/50">
           <span>{fmt(currentTime)}</span>

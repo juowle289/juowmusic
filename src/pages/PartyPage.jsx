@@ -8,6 +8,7 @@ import usePartyExtras from '@/hooks/usePartyExtras';
 import Backdrop from '@/components/party/Backdrop';
 import ReactionLayer from '@/components/party/ReactionLayer';
 import PresenceToasts from '@/components/party/PresenceToasts';
+import PanelSheet, { useIsSheetLayout } from '@/components/party/PanelSheet';
 import NowPlaying from '@/components/party/NowPlaying';
 import QueuePanel from '@/components/party/QueuePanel';
 import ChatPanel from '@/components/party/ChatPanel';
@@ -94,13 +95,16 @@ export default function PartyPage() {
     }
   });
   const [seenCount, setSeenCount] = useState(0);
+  // Phone only: the panel is a bottom sheet - 'peek' | 'half' | 'full'.
+  const isMobile = useIsSheetLayout();
+  const [sheet, setSheet] = useState('peek');
   const [copied, setCopied] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [startingOwn, setStartingOwn] = useState(false);
 
   const { party, messages, sendMessage } = usePartySync(partyId, role, displayName);
-  const { members, membersReady, reactionStore, sendReaction } = usePartyExtras(partyId, displayName, role);
+  const { members, notices, reactionStore, sendReaction } = usePartyExtras(partyId, displayName, role);
   usePartyConductor(role === 'host');
 
   const localSong = usePlayerStore((s) => s.currentSong);
@@ -120,7 +124,8 @@ export default function PartyPage() {
   }, [role, ended]);
   const listeners = Math.max(1, members.length);
   const roomTitle = role === 'host' ? 'Your room' : `${party?.hostName || 'Host'}'s room`;
-  const unread = panelOpen && tab === 'chat' ? 0 : Math.max(0, messages.length - seenCount);
+  const panelVisible = isMobile ? sheet !== 'peek' : panelOpen;
+  const unread = panelVisible && tab === 'chat' ? 0 : Math.max(0, messages.length - seenCount);
   const playbackBlocked = usePlayerStore((s) => s.playbackBlocked);
   // A guest's audio cannot start before their first tap (browser autoplay policy), and
   // the gate comes back if the browser blocks playback again later.
@@ -178,9 +183,15 @@ export default function PartyPage() {
     }
   };
 
+  const changeSheet = (next) => {
+    if (next === 'peek' && sheet !== 'peek' && tab === 'chat') setSeenCount(messages.length);
+    setSheet(next);
+  };
+
   const switchTab = (next) => {
-    if (tab === 'chat') setSeenCount(messages.length);
+    if (tab === 'chat' && panelVisible) setSeenCount(messages.length);
     setTab(next);
+    if (isMobile && sheet === 'peek') setSheet('half');
   };
 
   // A host leaving ends the room for everyone (usePartySync marks it ended on
@@ -209,23 +220,24 @@ export default function PartyPage() {
     }
   };
 
+  // Bare icons on a phone (44 px tap area), outlined buttons from `sm` up.
   const iconBtn =
-    'inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-white/25 bg-white/10 px-3 text-xs font-medium text-white backdrop-blur-md transition-colors hover:border-white/50 hover:bg-white/20';
+    'inline-flex size-11 items-center justify-center text-xs font-medium text-white transition-colors active:text-juow-accent sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-[4px] sm:border sm:border-white/25 sm:bg-white/10 sm:px-3 sm:backdrop-blur-md sm:hover:border-white/50 sm:hover:bg-white/20';
 
   return (
-    <div className="relative flex min-h-screen flex-col text-white lg:h-screen lg:overflow-hidden">
+    <div className="relative flex h-[100dvh] flex-col overflow-hidden text-white lg:h-screen">
       <Backdrop cover={song?.coverSrc} />
       <ReactionLayer store={reactionStore} />
-      <PresenceToasts members={members} ready={membersReady} />
+      <PresenceToasts notices={notices} />
 
       {/* ---------------------------------------------------------- top bar */}
-      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/20 bg-white/[0.08] px-3 shadow-[0_8px_32px_rgba(0,0,0,0.18)] backdrop-blur-2xl sm:px-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <button type="button" onClick={requestLeave} aria-label="Back to Explore" className="grid size-9 shrink-0 place-items-center rounded-full border border-white/25 bg-white/10 text-white/85 transition-colors hover:border-white/50 hover:bg-white/20 hover:text-white">
-            <ChevronLeft className="size-5" />
+      <header data-party-header className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/20 bg-white/[0.08] px-1 shadow-[0_8px_32px_rgba(0,0,0,0.18)] backdrop-blur-2xl sm:h-16 sm:gap-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-3">
+          <button type="button" onClick={requestLeave} aria-label="Back to Explore" className="grid size-11 shrink-0 place-items-center text-white/85 transition-colors hover:text-white active:text-juow-accent sm:size-9 sm:rounded-full sm:border sm:border-white/25 sm:bg-white/10 sm:hover:border-white/50 sm:hover:bg-white/20">
+            <ChevronLeft className="size-6 sm:size-5" />
           </button>
           <div className="min-w-0">
-            <h1 className="truncate font-[family-name:var(--font-anton)] text-lg leading-tight tracking-wide">{roomTitle}</h1>
+            <h1 className="truncate font-[family-name:var(--font-anton)] text-base leading-tight tracking-wide sm:text-lg">{roomTitle}</h1>
             <p className="flex items-center gap-2 text-[0.65rem] uppercase tracking-[0.16em] text-white/50">
               <span className={cn('size-1.5 rounded-full', ended ? 'bg-white/30' : 'animate-pulse bg-emerald-400 shadow-[0_0_8px_2px_rgba(52,211,153,0.6)]')} />
               {ended ? 'Ended' : 'Live'} · {listeners} listening
@@ -233,28 +245,28 @@ export default function PartyPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center sm:gap-2">
           {role === 'host' && syncError && (
             <span className="hidden max-w-[16rem] items-center gap-1.5 truncate rounded-full border border-amber-500/50 bg-amber-500/10 px-3 py-1.5 text-[0.7rem] text-amber-300 md:inline-flex" title={syncError}>
               <AlertTriangle className="size-3.5 shrink-0" /> Room not updating
             </span>
           )}
           {role === 'guest' && !ended && <SyncChip />}
-          <button type="button" onClick={copyLink} className={iconBtn}>
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          <button type="button" onClick={copyLink} className={iconBtn} aria-label="Copy invite link">
+            {copied ? <Check className="size-[1.15rem] sm:size-3.5" /> : <Copy className="size-[1.15rem] sm:size-3.5" />}
             <span className="hidden sm:inline">{copied ? 'Link copied' : 'Invite link'}</span>
           </button>
           <button type="button" onClick={() => setShareOpen(true)} className={iconBtn} aria-label="Share room QR code" title="Share / QR code">
-            <QrCode className="size-3.5" /> <span className="hidden sm:inline">QR</span>
+            <QrCode className="size-[1.15rem] sm:size-3.5" /> <span className="hidden sm:inline">QR</span>
           </button>
-          <button type="button" onClick={requestLeave} className={iconBtn}>
-            <LogOut className="size-3.5" /> <span className="hidden sm:inline">{role === 'host' ? 'End' : 'Leave'}</span>
+          <button type="button" onClick={requestLeave} className={iconBtn} aria-label={role === 'host' ? 'End party' : 'Leave party'}>
+            <LogOut className="size-[1.15rem] sm:size-3.5" /> <span className="hidden sm:inline">{role === 'host' ? 'End' : 'Leave'}</span>
           </button>
         </div>
       </header>
 
       {/* ------------------------------------------------- stage + sidebar */}
-      <div className={cn('relative z-10 grid flex-1 lg:min-h-0 lg:grid-rows-1 lg:transition-[grid-template-columns] lg:duration-300', lyricsFocus && 'z-[150]', panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_26rem]' : 'lg:grid-cols-[minmax(0,1fr)_0rem]')}>
+      <div className={cn('relative z-10 grid min-h-0 flex-1 grid-rows-1 lg:transition-[grid-template-columns] lg:duration-300', lyricsFocus && 'z-[150]', panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_26rem]' : 'lg:grid-cols-[minmax(0,1fr)_0rem]')}>
         {/*
           The stage. "Lyrics view" turns THIS element into a full-screen layer (no header, no side
           panel) instead of rendering a second player somewhere else: the player card stays at the
@@ -262,8 +274,11 @@ export default function PartyPage() {
         */}
         <section
           className={cn(
-            'relative flex items-center justify-center px-4 py-6 lg:min-h-0 lg:overflow-hidden',
-            lyricsFocus && 'fixed inset-0 z-[150] flex-col items-stretch justify-start gap-8 overflow-y-auto bg-[#0a0a0b] px-5 pb-8 pt-20 lg:flex-row lg:items-center lg:justify-center lg:gap-24 lg:overflow-hidden lg:px-16 lg:py-16 xl:gap-32',
+            // Phone: stays put behind the bottom sheet (the bottom padding is the sheet's peek).
+            'relative flex min-h-0 justify-center overflow-y-auto px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-3 lg:overflow-hidden lg:py-6',
+            // A YouTube video sits at the top, leaving the sheet room to open below it.
+            isYouTubeSong(song) ? '[align-items:flex-start] lg:[align-items:center]' : '[align-items:safe_center]',
+            lyricsFocus && 'fixed inset-0 z-[150] flex-col justify-start gap-8 overflow-y-auto bg-[#0a0a0b] px-5 pb-8 pt-20 [align-items:stretch] lg:flex-row lg:justify-center lg:gap-24 lg:overflow-hidden lg:px-16 lg:py-16 lg:[align-items:center] xl:gap-32',
           )}
         >
           {lyricsFocus && <Backdrop cover={song?.coverSrc} />}
@@ -301,14 +316,15 @@ export default function PartyPage() {
           )}
         </section>
 
-        <aside
-          aria-hidden={!panelOpen || undefined}
-          inert={!panelOpen || undefined}
-          className={cn(
-            'flex min-h-0 flex-col overflow-hidden border-white/15 bg-white/[0.07] backdrop-blur-2xl transition-[height] duration-300 lg:h-auto lg:border-l lg:border-t-0',
-            panelOpen ? 'h-[32rem] border-t' : 'h-0 border-t-0 lg:border-l-0',
-          )}
-        >
+        <PanelSheet
+          mobile={isMobile}
+          snap={sheet}
+          onSnapChange={changeSheet}
+          panelOpen={panelOpen}
+          keepClear={isYouTubeSong(song) ? '[data-yt-stage]' : null}
+          contentKey={song?.slug}
+          bodyClassName={tab === 'lyrics' ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'}
+          header={
           <div className="flex shrink-0 items-stretch border-b border-white/15">
           <div className="grid flex-1 grid-cols-4" role="tablist" aria-label="Room sections">
             {TABS.map(([id, label, Icon]) => (
@@ -319,7 +335,7 @@ export default function PartyPage() {
                 aria-selected={tab === id}
                 onClick={() => switchTab(id)}
                 className={cn(
-                  'relative flex items-center justify-center gap-1.5 py-3.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] transition-colors',
+                  'relative flex items-center justify-center gap-1.5 py-3 text-[0.62rem] font-semibold uppercase tracking-[0.1em] transition-colors lg:py-3.5',
                   tab === id ? 'bg-white/10 text-white' : 'text-white/55 hover:bg-white/5 hover:text-white',
                 )}
               >
@@ -329,18 +345,21 @@ export default function PartyPage() {
               </button>
             ))}
           </div>
-          <button type="button" onClick={togglePanel} aria-label="Collapse panel" title="Collapse panel" className="grid w-11 shrink-0 place-items-center border-l border-white/10 text-white/60 transition-colors hover:bg-white/5 hover:text-white">
-            <PanelRightClose className="size-4" />
-          </button>
+          {!isMobile && (
+            <button type="button" onClick={togglePanel} aria-label="Collapse panel" title="Collapse panel" className="grid w-11 shrink-0 place-items-center border-l border-white/10 text-white/60 transition-colors hover:bg-white/5 hover:text-white">
+              <PanelRightClose className="size-4" />
+            </button>
+          )}
           </div>
-
-          <div className={cn('min-h-0 w-[26rem] max-w-full flex-1', tab === 'lyrics' ? 'overflow-hidden' : 'overflow-y-auto')}>
+          }
+        >
             {tab === 'lyrics' && (
               <LyricsView slug={song?.slug} lyrics={lyrics} variant="panel" canSeek={role === 'host'} focus={lyricsFocus} onToggleFocus={() => setLyricsFocus((f) => !f)} />
             )}
             {tab === 'chat' && (
               <ChatPanel
                 messages={messages}
+                notices={notices}
                 onSend={sendMessage}
                 onReact={sendReaction}
                 selfName={displayName}
@@ -352,8 +371,7 @@ export default function PartyPage() {
             )}
             {tab === 'queue' && <QueuePanel role={role} queue={party?.queue} autoplay={party?.autoplay} />}
             {tab === 'room' && <ListenersPanel members={members} selfName={displayName} role={role} party={party} />}
-          </div>
-        </aside>
+        </PanelSheet>
       </div>
 
       {!panelOpen && (
@@ -362,7 +380,7 @@ export default function PartyPage() {
           onClick={togglePanel}
           aria-label="Open chat and queue"
           title="Chat, queue and room"
-          className="fixed bottom-4 right-4 z-30 inline-flex h-11 items-center gap-2 rounded-full border border-white/30 bg-white/15 px-4 text-xs font-semibold uppercase tracking-wider text-white shadow-xl backdrop-blur-xl transition-colors hover:border-white/60 hover:bg-white/25 lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-24 lg:-translate-y-1/2 lg:flex-col lg:justify-center lg:gap-1.5 lg:rounded-l-[4px] lg:rounded-r-none lg:border-r-0 lg:px-2.5"
+          className="fixed bottom-4 right-4 z-30 hidden h-11 items-center gap-2 rounded-full border border-white/30 bg-white/15 px-4 text-xs font-semibold uppercase tracking-wider text-white shadow-xl backdrop-blur-xl transition-colors hover:border-white/60 hover:bg-white/25 lg:bottom-auto lg:right-0 lg:top-1/2 lg:inline-flex lg:h-24 lg:-translate-y-1/2 lg:flex-col lg:justify-center lg:gap-1.5 lg:rounded-l-[4px] lg:rounded-r-none lg:border-r-0 lg:px-2.5"
         >
           <PanelRightOpen className="size-4" />
           <span className="lg:[writing-mode:vertical-rl]">Chat</span>

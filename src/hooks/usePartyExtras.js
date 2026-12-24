@@ -42,6 +42,9 @@ export default function usePartyExtras(partyId, displayName, role) {
       remove: (key) => set((s) => ({ events: s.events.filter((e) => e.key !== key) })),
     })),
   );
+  const [notices, setNotices] = useState([]); // { id, system, text, at } - joins / leaves seen by THIS device
+  const prevMembersRef = useRef(null); // Map uid -> name
+  const noticeIdRef = useRef(0);
   const myUidRef = useRef(null);
   const bucketRef = useRef({ tokens: SEND_BURST, last: performance.now(), sent: [] });
   const shownAtRef = useRef([]);
@@ -177,5 +180,28 @@ export default function usePartyExtras(partyId, displayName, role) {
     [partyId, pushEvent],
   );
 
-  return { members, membersReady, reactionStore, sendReaction };
+  useEffect(() => setNotices([]), [partyId]);
+
+  // Who came and went. The first list from the server is only the starting point, not news.
+  useEffect(() => {
+    if (!membersReady) {
+      prevMembersRef.current = null;
+      return;
+    }
+    const current = new Map(members.filter((m) => !m.isSelf).map((m) => [m.id, m.name]));
+    const previous = prevMembersRef.current;
+    prevMembersRef.current = current;
+    if (!previous) return;
+
+    const texts = [];
+    current.forEach((name, uid) => !previous.has(uid) && texts.push(`${name} joined the room`));
+    previous.forEach((name, uid) => !current.has(uid) && texts.push(`${name} left the room`));
+    if (texts.length === 0) return;
+
+    const at = getServerNow(); // same clock as the chat messages, so both sort together
+    const added = texts.map((text) => ({ id: ++noticeIdRef.current, system: true, text, at }));
+    setNotices((list) => [...list, ...added].slice(-50));
+  }, [members, membersReady]);
+
+  return { members, notices, reactionStore, sendReaction };
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Select from '@/components/admin/Select';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, ExternalLink, Eye, Loader2, Save, Timer, Undo2 } from 'lucide-react';
-import { artistsAdmin, pruneRows, songsAdmin, toMillis } from '@/lib/adminData';
+import { artistsAdmin, deleteReplacedAudio, pruneRows, songsAdmin, toMillis } from '@/lib/adminData';
 import { slugify, validateOptionalUrl, validateSlug } from '@/lib/slug';
 import { lyricStats } from '@/lib/lyricText';
 import { Input } from '@/components/ui/input';
@@ -96,6 +96,7 @@ function SongFormInner({ id }) {
 
   const snapshotRef = useRef(JSON.stringify(EMPTY));
   const baseUpdatedAtRef = useRef(null);
+  const originalAudioRef = useRef(''); // audioSrc as stored in Firestore, for Blob cleanup after a save
   const formRef = useRef(null);
 
   const loadSong = useCallback(async () => {
@@ -107,6 +108,7 @@ function SongFormInner({ id }) {
     const next = { ...EMPTY, ...doc };
     snapshotRef.current = JSON.stringify(next);
     baseUpdatedAtRef.current = toMillis(doc.updatedAt);
+    originalAudioRef.current = doc.audioSrc || '';
     setSlug(doc.id);
     setForm(next);
   }, [id]);
@@ -245,16 +247,18 @@ function SongFormInner({ id }) {
         navigate(`/admin/songs/${finalSlug}`, { replace: true, state: { created: true } });
         return;
       }
+      const previousAudio = originalAudioRef.current;
       const { changed } = await songsAdmin.update(finalSlug, payload, { baseUpdatedAt: baseUpdatedAtRef.current });
       if (changed.length === 0) {
         setNotice('No changes to save.');
       } else {
+        // Only now that Firestore no longer points at it (never on "x"): drop the old Blob file.
+        const cleanupWarning = changed.includes('audioSrc') ? await deleteReplacedAudio(previousAudio) : '';
         await loadSong();
-        setNotice(
-          timestampsStale
-            ? 'Saved. The lyrics changed, so the line timestamps were cleared - re-tap them in the sync tool.'
-            : 'Saved.',
-        );
+        const saved = timestampsStale
+          ? 'Saved. The lyrics changed, so the line timestamps were cleared - re-tap them in the sync tool.'
+          : 'Saved.';
+        setNotice(cleanupWarning ? `${saved} ${cleanupWarning}` : saved);
       }
     } catch (err) {
       setErrors([err.message || 'Could not save this song.']);

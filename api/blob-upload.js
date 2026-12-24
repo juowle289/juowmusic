@@ -26,6 +26,16 @@ const MB = 1024 * 1024;
 // Blob layout: music/ (song audio), songs/ (covers), images/, videos/.
 const ALLOWED_PATH = /^(music|songs|artists|countries|images\/Artist)\/[a-z0-9._/-]+$/i;
 
+const DUPLICATE_MESSAGE = 'File này đã tồn tại trên Blob, vui lòng đổi tên file trước khi tải lên.';
+
+/** images/Artist/ keeps its "re-upload replaces" behaviour, so it never counts as a duplicate.
+ * `list` + exact match works on every @vercel/blob version (`head` by pathname does not). */
+async function isDuplicate(pathname) {
+  if (pathname.startsWith('images/Artist/')) return false;
+  const { blobs } = await list({ prefix: pathname });
+  return blobs.some((b) => b.pathname === pathname);
+}
+
 /**
  * Issues short-lived, scoped upload tokens for @vercel/blob's client-side
  * `upload()` - the admin UI uploads cover art / audio files straight to Blob
@@ -45,6 +55,18 @@ export default async function handler(request, response) {
       response.status(401).json({ error: err.message || 'Unauthorized' });
       return;
     }
+  }
+
+  // Pre-flight from lib/blobUpload.js (admin already verified above): `upload()` swallows the server's
+  // error text, so the form asks first to be able to show the duplicate-name message.
+  if (request.body?.type === 'juow.check-exists') {
+    try {
+      const exists = await isDuplicate(String(request.body?.payload?.pathname ?? ''));
+      response.status(exists ? 409 : 200).json(exists ? { error: DUPLICATE_MESSAGE } : { exists: false });
+    } catch (error) {
+      response.status(500).json({ error: error.message });
+    }
+    return;
   }
 
   try {
@@ -75,9 +97,13 @@ export default async function handler(request, response) {
           };
         }
 
+        // Enforced here too (not only in the pre-flight): no token for a name that is already taken.
+        if (await isDuplicate(pathname)) throw new Error(DUPLICATE_MESSAGE);
+
         return {
           allowedContentTypes: isAudio ? AUDIO_TYPES : IMAGE_TYPES,
-          addRandomSuffix: true,
+          addRandomSuffix: false,
+          allowOverwrite: false,
           // Audio: a full song. Images: cover art/avatars never need more than 10MB.
           maximumSizeInBytes: isAudio ? 50 * MB : 10 * MB,
           tokenPayload: JSON.stringify({ pathname }),
@@ -91,6 +117,6 @@ export default async function handler(request, response) {
     });
     response.status(200).json(jsonResponse);
   } catch (error) {
-    response.status(400).json({ error: error.message });
+    response.status(error.message === DUPLICATE_MESSAGE ? 409 : 400).json({ error: error.message });
   }
 }

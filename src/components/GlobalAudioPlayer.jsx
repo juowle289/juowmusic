@@ -22,6 +22,8 @@ import {
   VolumeX,
 } from "lucide-react";
 import VinylDisc from "@/components/VinylDisc";
+import NextUpCard, { OutgoingSong } from "@/components/NextUpPreview";
+import useNextUp from "@/hooks/useNextUp";
 import Waveform from "@/components/Waveform";
 import QueuePanel from "@/components/QueuePanel";
 import FullscreenLyrics from "@/components/FullscreenLyrics";
@@ -513,6 +515,15 @@ export default function GlobalAudioPlayer() {
       /* private mode: just not remembered */
     }
   };
+  // "Tiếp theo" preview in the last 5 s. Not in a party room (no crossfade there), and only while
+  // the bar is actually on screen and playing.
+  const nextUp = useNextUp({
+    enabled: isPlaying && !inParty && !repeatOne && !noAudio && !docked && !isMini && !isFullscreen,
+    current: currentSong,
+    next: nextTrack,
+    currentTime,
+    duration,
+  });
   const engine = useAudioEngine({
     // Looping one song never crossfades into the next one.
     crossfadeEnabled: crossfadeOn && !repeatOne,
@@ -530,10 +541,15 @@ export default function GlobalAudioPlayer() {
         engineRef.current.play();
         return;
       }
-      if (canAdvance && playlistIndex < playlist.length - 1) next();
-      else setPlaying(false);
+      if (canAdvance && playlistIndex < playlist.length - 1) {
+        nextUp.handOver();
+        next();
+      } else setPlaying(false);
     },
-    onAutoAdvance: next,
+    onAutoAdvance: (position) => {
+      nextUp.handOver();
+      next(position);
+    },
     onPlaybackError: (err) => {
       setPlaying(false);
       if (err?.name === "NotAllowedError")
@@ -909,6 +925,7 @@ export default function GlobalAudioPlayer() {
                 onTouchEnd={handleBarTouchEnd}
                 onTouchCancel={clearLongPress}
               >
+                <div className="relative flex h-full min-w-0 flex-1 sm:w-[12em] sm:flex-none md:w-[15em] lg:w-[18em]">
                 <div
                   role="group"
                   aria-label="Now playing - hold for 1 second to minimize"
@@ -932,7 +949,7 @@ export default function GlobalAudioPlayer() {
                   // this block has its own (1s) hold, so don't let the touch
                   // reach the bar's handler.
                   onTouchStart={(e) => e.stopPropagation()}
-                  className="relative flex h-full min-w-0 flex-1 select-none items-center overflow-hidden rounded-l-[2px] px-2 sm:w-[12em] sm:flex-none md:w-[15em] lg:w-[18em]"
+                  className="relative flex h-full w-full min-w-0 select-none items-center overflow-hidden rounded-l-[2px] px-2"
                 >
                   <motion.span
                     aria-hidden
@@ -954,7 +971,16 @@ export default function GlobalAudioPlayer() {
                         : { duration: 0.3, ease: "easeOut" }
                     }
                   />
-                  <span className="relative z-10 flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
+                  {nextUp.swapping && (
+                    <OutgoingSong key={nextUp.swapping.from.slug} song={nextUp.swapping.from} />
+                  )}
+                  {/* Hidden while the "Tiếp theo" card travels into this slot. */}
+                  <span
+                    className={cn(
+                      "relative z-10 flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5",
+                      nextUp.swapping ? "opacity-0" : "opacity-100 transition-opacity duration-200",
+                    )}
+                  >
                     {/* layoutId shared with the mini widget's cover art below -
                     Framer Motion FLIP-animates this square thumbnail
                     morphing into the mini vinyl's circular center label
@@ -983,6 +1009,8 @@ export default function GlobalAudioPlayer() {
                       </MarqueeText>
                     </div>
                   </span>
+                </div>
+                <NextUpCard song={nextUp.song} swapping={Boolean(nextUp.swapping)} left={nextUp.left} reduce={nextUp.reduce} />
                 </div>
 
                 <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
