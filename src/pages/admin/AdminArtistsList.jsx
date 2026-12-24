@@ -9,6 +9,7 @@ import BulkBar from '@/components/admin/BulkBar';
 import StatusBadge from '@/components/admin/StatusBadge';
 import Toolbar, { FilterSelect } from '@/components/admin/Toolbar';
 import ImportExportDialog from '@/components/admin/ImportExportDialog';
+import GeniusBulkFill from '@/components/admin/GeniusBulkFill';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 
@@ -115,6 +116,12 @@ export default function AdminArtistsList() {
   const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
   const someOnPage = pageIds.some((id) => selected.includes(id));
   const matchingIds = filtered.filter((r) => !r.builtin).map((r) => r.id);
+  // Genius bulk fetch: the ticked rows if any, otherwise everything the current filters show (built-ins are read-only).
+  const geniusRows = useMemo(() => {
+    const picked = new Set(selected);
+    return selected.length ? filtered.filter((r) => picked.has(r.id)) : filtered.filter((r) => !r.builtin);
+  }, [filtered, selected]);
+  const geniusScope = selected.length ? 'đang chọn' : filtersActive ? 'đang hiển thị theo bộ lọc' : 'toàn bộ';
 
   const toggleSort = (key) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: ['name', 'genre', 'country'].includes(key) ? 'asc' : 'desc' }));
@@ -310,9 +317,12 @@ export default function AdminArtistsList() {
         canClear={filtersActive}
         onClear={clearFilters}
         actions={
+          <>
+          <GeniusBulkFill kind="artists" rows={geniusRows} scopeLabel={geniusScope} onFinished={load} />
           <button type="button" onClick={() => setDataOpen(true)} className="inline-flex h-8 items-center gap-1.5 rounded-[3px] border border-border px-3 text-xs font-medium text-foreground transition-colors hover:border-juow-accent">
             <ArrowLeftRight className="size-3.5" /> Import / Export
           </button>
+          </>
         }
       >
         <FilterSelect label="Status" value={status} onChange={setStatus} options={[['all', 'All'], ['published', 'Published'], ['draft', 'Draft']]} />

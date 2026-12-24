@@ -5,6 +5,9 @@ import { slugify } from '@/lib/slug';
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 
+/** Blob folder for song audio. The store is laid out as images/, music/, songs/ (covers), videos/. */
+export const AUDIO_FOLDER = 'music';
+
 /** Friendly pre-flight check so a wrong/oversized file fails instantly in the
  * form instead of after a long upload that the server then rejects.
  * Returns an error message, or '' when the file is fine. */
@@ -36,7 +39,7 @@ function safeFileName(name) {
  * song/artist doc. Requires the signed-in user to be an admin.
  *
  * @param {File} file
- * @param {string} folder - e.g. 'songs/covers', 'songs/audio', 'artists/avatars'
+ * @param {string} folder - e.g. 'songs/covers', AUDIO_FOLDER ('music'), 'artists/avatars'
  * @param {(percent: number) => void} [onProgress]
  */
 export async function uploadAdminFile(file, folder, onProgress, { fileName } = {}) {

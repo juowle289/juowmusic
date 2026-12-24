@@ -23,7 +23,9 @@ const UA = process.env.LRCLIB_USER_AGENT || 'JuowMusic/1.0 (https://juowmusic.ve
 const MIN_DESC_CHARS = 80; // shorter than this = treat as "empty" and try Wikipedia
 const hitCache = createCache(12 * 3600e3, 400);
 const missCache = createCache(30 * 60e3, 400);
-const perUser = createLimiter(60, 3600e3);
+// Bulk fetch from the admin tables (GeniusBulkFill) makes one lookup per row, so the hourly cap has to allow that.
+const perUser = createLimiter(Number(process.env.GENIUS_HOURLY_LIMIT) || 400, 3600e3);
+const UPSTREAM_TIMEOUT_MS = 5000; // keeps one slow upstream from eating the whole serverless time budget
 
 const one = (v) => (Array.isArray(v) ? v[0] : v);
 const send = (res, status, body) => res.status(status).json(body);
@@ -37,10 +39,22 @@ class UpstreamError extends Error {
   }
 }
 
+/** fetch with a hard timeout; a timeout surfaces as a 504 UpstreamError instead of a hung request. */
+async function fetchTimeout(url, init) {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      throw new UpstreamError(504, 'upstream_timeout', 'Genius / Wikipedia did not answer in time.');
+    }
+    throw error;
+  }
+}
+
 async function genius(path, params = {}) {
   const url = new URL(`${GENIUS}${path}`);
   Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && url.searchParams.set(k, v));
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.GENIUS_API_TOKEN}`, Accept: 'application/json', 'User-Agent': UA } });
+  const res = await fetchTimeout(url, { headers: { Authorization: `Bearer ${process.env.GENIUS_API_TOKEN}`, Accept: 'application/json', 'User-Agent': UA } });
   if (res.status === 404) return null;
   if (res.status === 401 || res.status === 403) throw new UpstreamError(502, 'genius_token_rejected', 'Genius rejected the API token (GENIUS_API_TOKEN).');
   if (res.status === 429) throw new UpstreamError(429, 'genius_rate_limited', 'Genius rate limit reached. Try again later.');
@@ -60,7 +74,7 @@ const firstImage = (...urls) => urls.find((u) => !isPlaceholderImage(u)) || '';
 // ---------- Wikipedia fallback (REST summary, keyless) ----------
 async function wikiSummary(lang, title) {
   const slug = encodeURIComponent(String(title).trim().replace(/\s+/g, '_'));
-  const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${slug}?redirect=true`, {
+  const res = await fetchTimeout(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${slug}?redirect=true`, {
     headers: { 'User-Agent': UA, Accept: 'application/json' },
   });
   if (res.status === 404) return null;

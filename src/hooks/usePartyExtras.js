@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
+import { createStore } from 'zustand/vanilla';
 import { db } from '@/firebaseFirestore';
+import { getServerNow } from '@/lib/clockSync';
 import { ensureFirebaseUser } from '@/lib/ensureAuth';
 import { REACTIONS } from '@/lib/partyEmojis';
 
@@ -16,7 +18,7 @@ const SEND_PER_MINUTE = 24;
 // Showing: whatever arrives, the screen only ever animates a handful at once, at most
 // a few per second, at most one per person per ~0.6 s - the rest are dropped, since a
 // 40th floating heart adds nothing but dropped frames while the music is playing.
-const MAX_ON_SCREEN = 14;
+const MAX_ON_SCREEN = 16;
 const SHOW_PER_SECOND = 6;
 const SENDER_GAP_MS = 600;
 const MAX_PER_SNAPSHOT = 5;
@@ -26,32 +28,37 @@ const MAX_PER_SNAPSHOT = 5;
  *  - members: parties/{id}/members/{uid}, refreshed every 20 s, removed on leave;
  *    "here" = seen in the last 60 s.
  *  - reactions: parties/{id}/reactions - tiny write-once docs; every client shows
- *    the ones that arrive AFTER it joined as floating emoji (`events`).
+ *    the ones that arrive AFTER it joined as floating emoji. They live in
+ *    `reactionStore`, not in React state, so a reaction only re-renders the
+ *    overlay (ReactionLayer) and never the whole room.
  * Both need an account (a silent anonymous one is fine - lib/ensureAuth.js).
  */
 export default function usePartyExtras(partyId, displayName, role) {
   const [members, setMembers] = useState([]);
-  const [events, setEvents] = useState([]); // { key, emoji, x }
+  const [membersReady, setMembersReady] = useState(false); // true once the SERVER list arrived
+  const [reactionStore] = useState(() =>
+    createStore((set) => ({
+      events: [], // { key, emoji, x, rise }
+      remove: (key) => set((s) => ({ events: s.events.filter((e) => e.key !== key) })),
+    })),
+  );
   const myUidRef = useRef(null);
   const bucketRef = useRef({ tokens: SEND_BURST, last: performance.now(), sent: [] });
   const shownAtRef = useRef([]);
-  const activeRef = useRef(0);
   const lastFromRef = useRef(new Map());
 
   const pushEvent = useCallback((emoji) => {
     if (document.hidden) return; // nobody is looking: don't queue animations
     const now = performance.now();
     shownAtRef.current = shownAtRef.current.filter((t) => now - t < 1000);
-    if (shownAtRef.current.length >= SHOW_PER_SECOND || activeRef.current >= MAX_ON_SCREEN) return;
+    const { events, remove } = reactionStore.getState();
+    if (shownAtRef.current.length >= SHOW_PER_SECOND || events.length >= MAX_ON_SCREEN) return;
     shownAtRef.current.push(now);
-    activeRef.current += 1;
     const key = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setEvents((prev) => [...prev, { key, emoji, x: 8 + Math.random() * 84, rise: 380 + Math.random() * 240 }]);
-    setTimeout(() => {
-      activeRef.current = Math.max(0, activeRef.current - 1);
-      setEvents((prev) => prev.filter((e) => e.key !== key));
-    }, 3600);
-  }, []);
+    reactionStore.setState({ events: [...events, { key, emoji, x: 8 + Math.random() * 84, rise: 380 + Math.random() * 240 }] });
+    // The overlay removes it when its animation ends; this covers the case where nothing animates.
+    setTimeout(() => remove(key), 3600);
+  }, [reactionStore]);
 
   // Presence
   useEffect(() => {
@@ -60,6 +67,7 @@ export default function usePartyExtras(partyId, displayName, role) {
     let timer;
     let uid = null;
     let first = true;
+    setMembersReady(false);
 
     (async () => {
       const user = await ensureFirebaseUser();
@@ -78,20 +86,31 @@ export default function usePartyExtras(partyId, displayName, role) {
 
     const unsub = onSnapshot(
       collection(db, 'parties', partyId, 'members'),
+      { includeMetadataChanges: true }, // needed to learn when the list comes from the server
       (snap) => {
-        const now = Date.now();
+        const now = getServerNow();
         setMembers(
           snap.docs
-            .map((d) => ({ id: d.id, ...d.data() }))
+            // 'estimate': while our own heartbeat is pending, seenAt would otherwise be null and we
+            // would drop out of the list for a moment every 20 s.
+            .map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), isSelf: d.id === myUidRef.current }))
             .filter((m) => m.seenAt && now - m.seenAt.toMillis() < ACTIVE_WINDOW_MS)
             .sort((a, b) => (a.role === 'host' ? -1 : b.role === 'host' ? 1 : (a.joinedAt?.toMillis?.() ?? 0) - (b.joinedAt?.toMillis?.() ?? 0))),
         );
+        if (!snap.metadata.fromCache) setMembersReady(true);
       },
       () => {},
     );
 
     // Members whose heartbeat stopped drop out of the list without a new snapshot.
-    const sweep = setInterval(() => setMembers((m) => m.filter((x) => !x.seenAt || Date.now() - x.seenAt.toMillis() < ACTIVE_WINDOW_MS)), 15_000);
+    const sweep = setInterval(
+      () =>
+        setMembers((m) => {
+          const here = m.filter((x) => !x.seenAt || getServerNow() - x.seenAt.toMillis() < ACTIVE_WINDOW_MS);
+          return here.length === m.length ? m : here;
+        }),
+      15_000,
+    );
 
     return () => {
       cancelled = true;
@@ -158,5 +177,5 @@ export default function usePartyExtras(partyId, displayName, role) {
     [partyId, pushEvent],
   );
 
-  return { members, events, sendReaction };
+  return { members, membersReady, reactionStore, sendReaction };
 }

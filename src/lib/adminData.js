@@ -48,8 +48,8 @@ function labelFor(data) {
  * "You may also like", similar artists...). After any admin write, reload
  * those caches in the background so the admin doesn't see stale results
  * when they hop over to the public site. */
-function refreshPublicCaches() {
-  rebuildPublicIndex()
+export function refreshPublicCaches() {
+  return rebuildPublicIndex()
     .catch((error) => {
       // The save itself succeeded, but visitors read the *index*: if it could not be
       // rebuilt the new song is invisible to search. Don't swallow that silently -
@@ -330,7 +330,7 @@ export function makeAdminCollection(name) {
       });
       await updateDoc(ref, { ...patch, updatedAt: serverTimestamp() });
       logAuditEvent('update', name, id, labelFor(payload) || labelFor(prev), changed);
-      refreshPublicCaches();
+      if (!options.skipRefresh) refreshPublicCaches(); // bulk callers (GeniusBulkFill) refresh once at the end
       return { changed };
     },
 

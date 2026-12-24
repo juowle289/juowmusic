@@ -37,6 +37,8 @@ export default function ListenersPanel({ members, selfName, role, party }) {
         </ul>
       )}
 
+      <p className="mt-4 text-xs leading-relaxed text-white/45">Crossfade đang tạm tắt trong phòng nghe chung để giữ đồng bộ.</p>
+
       <SyncDiagnostics role={role} party={party} />
     </div>
   );
