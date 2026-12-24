@@ -105,7 +105,7 @@ export default function PartyPage() {
 
   const { party, messages, sendMessage } = usePartySync(partyId, role, displayName);
   const { members, notices, reactionStore, sendReaction } = usePartyExtras(partyId, displayName, role);
-  usePartyConductor(role === 'host');
+  usePartyConductor(role === 'host', members);
 
   const localSong = usePlayerStore((s) => s.currentSong);
   const localIsPlaying = usePlayerStore((s) => s.isPlaying);

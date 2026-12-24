@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { createStore } from 'zustand/vanilla';
 import { db } from '@/firebaseFirestore';
 import { getServerNow } from '@/lib/clockSync';
@@ -80,11 +80,25 @@ export default function usePartyExtras(partyId, displayName, role) {
       const ref = doc(db, 'parties', partyId, 'members', uid);
       const beat = () => {
         const base = { name: displayName.slice(0, 60), role, seenAt: serverTimestamp() };
-        setDoc(ref, first ? { ...base, joinedAt: serverTimestamp() } : base, { merge: true }).catch(() => {});
+        const write = setDoc(ref, first ? { ...base, joinedAt: serverTimestamp() } : base, { merge: true }).catch(() => {});
         first = false;
+        return write;
       };
-      beat();
+      const joined = beat();
       timer = setInterval(beat, PRESENCE_MS);
+
+      // "Gu phòng": signed-in members add a taste summary (artist/genre weights only) to their own doc.
+      // A separate write on purpose: if it is refused (old rules), presence keeps working.
+      if (user.isAnonymous) return;
+      try {
+        await joined;
+        const { getTasteSummary } = await import('@/lib/personalRecs');
+        const taste = await getTasteSummary(uid);
+        // updateDoc replaces the whole map and never re-creates a doc we removed on leave.
+        if (taste && !cancelled) await updateDoc(ref, { taste, seenAt: serverTimestamp() });
+      } catch (error) {
+        console.warn('[party] could not share the taste summary:', error);
+      }
     })();
 
     const unsub = onSnapshot(

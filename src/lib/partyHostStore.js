@@ -2,17 +2,21 @@ import { create } from 'zustand';
 import { toQueueItem } from '@/lib/trackCatalog';
 
 export const MAX_QUEUE = 30;
+// Keep in step with the `autoplay` list in firestore.rules.
+const AUTOPLAY_MODES = ['random', 'collection', 'room'];
+const toMode = (v) => (AUTOPLAY_MODES.includes(v) ? v : 'room');
 
 /**
  * What the host has lined up for the room: a manual queue ("Up next") and the
- * autoplay mode that takes over when the queue is empty - 'random' songs, or
- * looping through the host's own collection (liked songs). Broadcast to guests
+ * autoplay mode that takes over when the queue is empty - 'room' ("Gu phòng",
+ * the listeners' shared taste; default), 'random' songs, or looping through the
+ * host's own collection (liked songs). Broadcast to guests
  * on the party document by usePartySync; consumed by usePartyConductor.
  */
 export const usePartyHostStore = create((set, get) => ({
   partyId: null,
   queue: [],
-  autoplay: 'random', // 'random' | 'collection'
+  autoplay: 'room', // 'room' | 'random' | 'collection'
 
   /** Load what's already on the party document (host reloaded the page). */
   hydrate: (partyId, party) => {
@@ -20,10 +24,10 @@ export const usePartyHostStore = create((set, get) => ({
     set({
       partyId,
       queue: Array.isArray(party?.queue) ? party.queue.slice(0, MAX_QUEUE) : [],
-      autoplay: party?.autoplay === 'collection' ? 'collection' : 'random',
+      autoplay: toMode(party?.autoplay),
     });
   },
-  reset: () => set({ partyId: null, queue: [], autoplay: 'random' }),
+  reset: () => set({ partyId: null, queue: [], autoplay: 'room' }),
 
   /** Append to the end (no duplicates, capped). Returns false if refused. */
   add: (track) => {
@@ -46,5 +50,5 @@ export const usePartyHostStore = create((set, get) => ({
     set({ queue: q });
   },
   clear: () => set({ queue: [] }),
-  setAutoplay: (mode) => set({ autoplay: mode === 'collection' ? 'collection' : 'random' }),
+  setAutoplay: (mode) => set({ autoplay: toMode(mode) }),
 }));
