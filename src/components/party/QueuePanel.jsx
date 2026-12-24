@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, Heart, Link2, Loader2, Play, Plus, Search, Shuffle, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Heart, Link2, Loader2, Play, Plus, Search, Shuffle, Users, X } from 'lucide-react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { usePartyHostStore } from '@/lib/partyHostStore';
 import { useLikesStore } from '@/stores/useLikesStore';
@@ -19,20 +19,21 @@ function Cover({ src, size = 'size-10' }) {
 function AutoplaySwitch({ isHost, mode, collectionCount }) {
   const setAutoplay = usePartyHostStore((s) => s.setAutoplay);
   const options = [
+    { id: 'room', label: 'Gu phòng', icon: Users, hint: 'Songs matching the shared taste of signed-in listeners; random until someone has a taste' },
     { id: 'random', label: 'Random', icon: Shuffle, hint: 'Songs picked at random from the catalogue' },
     { id: 'collection', label: `My collection${collectionCount ? ` · ${collectionCount}` : ''}`, icon: Heart, hint: 'Loops through the songs you liked, in order', disabled: collectionCount === 0 },
   ];
   if (!isHost) {
     return (
       <p className="text-xs text-white/50">
-        After the queue: <span className="font-semibold text-white/80">{mode === 'collection' ? "the host's collection, on repeat" : 'random songs'}</span>
+        After the queue: <span className="font-semibold text-white/80">{mode === 'collection' ? "the host's collection, on repeat" : mode === 'room' ? "songs for the room's shared taste" : 'random songs'}</span>
       </p>
     );
   }
   return (
     <div>
       <p className="mb-2 text-[0.65rem] font-semibold uppercase tracking-[0.2em] text-white/45">When the queue is empty, play</p>
-      <div className="grid grid-cols-2 gap-px bg-white/15" role="radiogroup" aria-label="Autoplay mode">
+      <div className="grid grid-cols-3 gap-px bg-white/15" role="radiogroup" aria-label="Autoplay mode">
         {options.map((o) => (
           <button
             key={o.id}
@@ -51,6 +52,7 @@ function AutoplaySwitch({ isHost, mode, collectionCount }) {
           </button>
         ))}
       </div>
+      {mode === 'room' && <p className="mt-2 text-[0.7rem] text-white/45">Uses only artist / genre preferences that signed-in listeners share with this room, never their history.</p>}
       {mode === 'collection' && <p className="mt-2 text-[0.7rem] text-white/45">Queued songs and anything you play yourself go first; the collection resumes after them.</p>}
     </div>
   );

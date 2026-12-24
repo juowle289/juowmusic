@@ -16,7 +16,7 @@
 ## judo03 (RecSys / API / Python Eval)
 - Status: DONE
 - Scope (Locked): `api/`, `scripts/`, `src/utils/recommendationEngine.js`
-- Updated: Blob (user giao): tắt random suffix + chặn trùng tên 409 (`api/blob-upload.js`, `lib/blobUpload.js`, `AudioUploadField.jsx`); xóa audio cũ sau khi Save (`api/blob-delete.js`, `lib/adminData.js`, `pages/admin/AdminSongForm.jsx`). Chưa build/test. Trước đó: bulk Genius cho admin, `api/genius.js`, `recommendationEngine.js`.
+- Updated: "Gu phòng" /party (user giao): `utils/recommendationEngine.js` (`summarizeTaste`, `recommendForRoom` Least Misery), `lib/roomRecs.js` (mới), `lib/personalRecs.js` (`getTasteSummary`), `hooks/usePartyExtras.js`, `hooks/usePartyConductor.js`, `lib/partyHostStore.js`, `lib/party.js`, `party/QueuePanel.jsx`, `pages/PartyPage.jsx`, `firestore.rules`. Chưa build/test, rules chưa deploy. Trước đó: Blob, bulk Genius.
 - Next: Python eval trong `scripts/` chờ có dữ liệu nghe thật từ Firestore; sẵn sàng nhận task mới.
 
 ## Quyết định đã chốt (CHỈ lưu lỗi khó / bẫy dễ lặp / quy ước chung, mỗi ý 1 dòng)
@@ -44,8 +44,11 @@
 - Blob: tên file cố định, trùng thì 409 (trừ `images/Artist/` vẫn ghi đè); `upload()` nuốt lỗi server nên client hỏi `juow.check-exists` trước. Chỉ xóa audio cũ SAU khi Firestore lưu xong và không bài nào còn dùng URL (Duplicate copy `audioSrc`).
 
 - /party mobile: `PanelSheet` đặt `transform` trực tiếp lên DOM (đừng thêm class/style transform); bài YouTube thì sheet không được che player (`keepClear`).
+- Gu phòng: `parties/{id}/members/{uid}.taste = {v:1,n,artists{},genres{}}` (tối đa 12/8, không có id bài; guest ẩn danh không gửi), ghi riêng bằng `updateDoc` để rules cũ không làm hỏng presence. `autoplay` thêm `room` (mặc định) -> PHẢI deploy `firestore.rules` trước web, nếu không host không cập nhật được phòng.
 
 ## Handoff / Gaps (xử lý xong thì xóa)
+- [judo03 -> judo02] Theo user giao, đã sửa trong/quanh scope của bạn: `party/QueuePanel.jsx` (nút "Gu phòng"), `hooks/usePartyExtras.js` (gửi `taste`, giữ nguyên phần notices của bạn), `hooks/usePartyConductor.js` (nhận `members`). Nếu `useNextUp`/preview dựa vào `autoplay` thì lưu ý giá trị mới `room`.
+- [judo03 -> judo01] `pages/LegalPage.jsx` (Privacy) cần thêm: thành viên đăng nhập chia sẻ tóm tắt gu (nghệ sĩ/thể loại) trong phòng /party, ai có link phòng đọc được. Đã thêm `getTasteSummary` vào `lib/personalRecs.js`, `PartyPage.jsx` truyền `members` cho conductor.
 - [judo03 -> judo01] Theo user giao, đã sửa `AudioUploadField.jsx` (ghi chú tên file), `pages/admin/AdminSongForm.jsx` (xóa audio cũ sau Save), `lib/blobUpload.js`, `lib/adminData.js` (`deleteReplacedAudio`). Xóa bài hát vẫn CHƯA xóa file audio trên Blob.
 - [judo02 -> judo01] Theo user giao, đã sửa ngoài scope: `pages/PartyPage.jsx`, `components/GlobalAudioPlayer.jsx`, `components/SyncDiagnostics.jsx`, `stores/usePlayerStore.js` (+ hooks), mới `components/NextUpPreview.jsx`, `hooks/useNextUp.js`. Chưa build.
 - [judo03 -> judo01] Theo user giao, đã sửa trong scope của bạn: `components/admin/GeniusBulkFill.jsx` (mới, modal xác nhận/tiến độ/Dừng), `MetadataAutofill.jsx` (tách `geniusSongPatch`/`geniusArtistPatch`/`missing*Fields` dùng chung form lẻ + bulk; `fetchGenius` gắn `err.status`/`err.code`), `pages/admin/AdminSongsList.jsx` + `AdminArtistsList.jsx` (nút "Lấy dữ liệu Genius" trên toolbar: xử lý hàng đang chọn, không chọn thì tập đang lọc). Chưa build/test.

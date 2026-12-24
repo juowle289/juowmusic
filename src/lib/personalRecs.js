@@ -6,7 +6,7 @@ import { GENRES } from '@/data/genres';
 import { usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
 import { slugify } from '@/lib/slug';
-import { hybridScores, usableEventCount } from '@/utils/recommendationEngine';
+import { hybridScores, summarizeTaste, usableEventCount } from '@/utils/recommendationEngine';
 
 /**
  * UI-side glue for utils/recommendationEngine.js (judo03's pure core - not edited here):
@@ -136,6 +136,17 @@ function expandSeeds(taste) {
     }
   }
   return [...seeds];
+}
+
+// ---- "Gu phòng": the summary a signed-in member shares with a /party room -----------------------
+
+/** Artist / genre weights only (see summarizeTaste) - the listening history itself never leaves. */
+export async function getTasteSummary(uid) {
+  if (!uid) return null;
+  await Promise.all([usePublicSongsStore.getState().loadAll(), usePublicArtistsStore.getState().loadAll()]);
+  const { taste, events } = await loadProfile(uid);
+  const picked = taste && !taste.skipped ? taste : null;
+  return summarizeTaste({ events, songs: buildCatalogue(), seedArtists: picked?.artists ?? [], seedGenres: picked?.genres ?? [] });
 }
 
 // ---- "You may also like" ---------------------------------------------------------------------

@@ -37,7 +37,7 @@ export async function createParty({ song, isPlaying, position, hostName }) {
   const docRef = await addDoc(collection(db, 'parties'), {
     hostUid: owner.uid,
     queue: [],
-    autoplay: 'random',
+    autoplay: 'room', // "Gu phòng"; falls back to random songs while nobody has shared a taste
     hostName: hostName || 'Host',
     song: song ? partySongFields(song) : null,
     isPlaying: !!isPlaying,

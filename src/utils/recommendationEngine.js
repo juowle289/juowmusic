@@ -333,31 +333,113 @@ export function recommendForUser(input, k = 20, { excludeListened = true } = {})
 // ----------------------------------------------------------------------------
 // 5. Group recommendation for /party: Least Misery
 // ----------------------------------------------------------------------------
+const TASTE_MAX_ARTISTS = 12; // keep in step with isTasteSummary() in firestore.rules
+const TASTE_MAX_GENRES = 8;
+const clampWeight = (v) => Math.max(-1, Math.min(1, Number(v) || 0));
+
+/**
+ * Compact, shareable taste profile: only artist / genre weights in [-1, 1], never song ids,
+ * timestamps or events. Returns null when there is nothing to say.
+ * @returns {null | {v:1, n:number, artists:Object<string,number>, genres:Object<string,number>}}
+ */
+export function summarizeTaste({ events, songs, seedArtists = [], seedGenres = [], now = Date.now(), cfg = DEFAULTS }) {
+  const songsById = new Map(songs.map((s) => [songIdOf(s), s]));
+  const n = usableEventCount(events, cfg);
+  const seedWeight = 1 - confidence(n, cfg);
+  const keyOf = (v) => String(v ?? '').trim().toLowerCase();
+  const artists = new Map();
+  const genres = new Map();
+  const bump = (map, key, v) => {
+    if (keyOf(key)) map.set(keyOf(key), (map.get(keyOf(key)) || 0) + v);
+  };
+  for (const [id, score] of implicitScores(events, { now, cfg })) {
+    const song = songsById.get(id);
+    if (!song) continue;
+    bump(artists, song.artistId ?? song.artistName, score);
+    (song.genres || []).forEach((g) => bump(genres, g, score));
+  }
+  const compact = (map, seeds, max) => {
+    const scale = Math.max(0, ...[...map.values()].map(Math.abs)) || 1;
+    const out = new Map([...map].map(([k, v]) => [k, v / scale]));
+    if (seedWeight > 0) {
+      for (const seed of seeds.map(keyOf).filter(Boolean)) out.set(seed, Math.max(out.get(seed) || 0, seedWeight));
+    }
+    return Object.fromEntries(
+      [...out]
+        .map(([k, v]) => [k, Math.round(v * 100) / 100])
+        .filter(([, v]) => v !== 0)
+        .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]) || (a[0] < b[0] ? -1 : 1))
+        .slice(0, max),
+    );
+  };
+  const a = compact(artists, seedArtists, TASTE_MAX_ARTISTS);
+  const g = compact(genres, seedGenres, TASTE_MAX_GENRES);
+  if (!Object.keys(a).length && !Object.keys(g).length) return null;
+  return { v: 1, n: Math.min(n, cfg.coldStartEvents), artists: a, genres: g };
+}
+
+/** One member's score per song from their shared summary. 0.5 = neutral, below = disliked.
+ * The summary is written by another client, so it is capped and clamped here. */
+function tasteScores(taste, songs, popularity, cfg) {
+  const vec = new Map();
+  const load = (obj, prefix, weight, max) => {
+    for (const [k, v] of Object.entries(obj || {}).slice(0, max)) vec.set(`${prefix}:${k}`, clampWeight(v) * weight);
+  };
+  load(taste.artists, 'artist', cfg.featureWeights.artist, TASTE_MAX_ARTISTS);
+  load(taste.genres, 'genre', cfg.featureWeights.genre, TASTE_MAX_GENRES);
+  const conf = confidence(Math.max(0, Number(taste.n) || 0), cfg);
+  const top = Math.max(0, ...(popularity?.values() ?? [])) || 1;
+  return new Map(
+    songs.map((song) => {
+      const id = songIdOf(song);
+      const match = (cosine(vec, featureTokens(song, cfg)) + 1) / 2;
+      const pop = (popularity?.get(id) || 0) / top;
+      return [id, conf * match + (1 - conf) * (0.5 * pop + 0.5 * match)];
+    }),
+  );
+}
+
 /**
  * score_group(c) = min over members m of score_m(c)   (+ small mean tie-break)
  * A song one member would hate cannot win just because the others love it.
  *
  * @param {object} p
- * @param {Array<{userId:string, events:Array}>} p.members
+ * @param {Array<{userId:string, taste?:object, events?:Array}>} p.members a shared taste summary
+ *   (live rooms) or raw events (offline evaluation). Members with neither are not counted.
  * @param {Array}  p.songs / p.itemSimilarity / p.popularity  same as hybridScores
  * @param {Iterable<string>} [p.excludeSongIds] e.g. current queue / already played in the room
+ * @param {number} [p.maxPerArtist] spreads artists; relaxed when the list would be too short
  */
-export function recommendForRoom({ members, songs, itemSimilarity, popularity, excludeSongIds = [], now = Date.now(), cfg = DEFAULTS }, k = 20) {
-  if (!members?.length) return [];
-  const perMember = members.map((m) => hybridScores({ events: m.events, songs, itemSimilarity, popularity, now, cfg }));
+export function recommendForRoom({ members, songs, itemSimilarity, popularity, excludeSongIds = [], maxPerArtist = 2, now = Date.now(), cfg = DEFAULTS }, k = 20) {
+  const perMember = [];
+  for (const m of members || []) {
+    if (m.taste) perMember.push(tasteScores(m.taste, songs, popularity, cfg));
+    else if (m.events) perMember.push(hybridScores({ events: m.events, songs, itemSimilarity, popularity, now, cfg }).scores);
+  }
+  if (!perMember.length) return [];
   const { meanTieBreak, minMemberScore } = cfg.misery;
   const group = new Map();
   const detail = new Map();
   for (const song of songs) {
     const id = songIdOf(song);
-    const vals = perMember.map((r) => r.scores.get(id) || 0);
+    const vals = perMember.map((scores) => scores.get(id) || 0);
     const min = Math.min(...vals);
     if (minMemberScore != null && min < minMemberScore) continue; // optional hard veto
     const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
     group.set(id, min + meanTieBreak * mean);
     detail.set(id, { min, mean, perMember: vals });
   }
-  return rank(group, k, new Set(excludeSongIds)).map((r) => ({ ...r, ...detail.get(r.songId) }));
+  const artistOf = new Map(songs.map((s) => [songIdOf(s), s.artistId ?? s.artistName]));
+  const used = new Map();
+  const spread = [];
+  const overflow = [];
+  for (const r of rank(group, group.size, new Set(excludeSongIds))) {
+    const artist = artistOf.get(r.songId);
+    const count = used.get(artist) || 0;
+    (count < maxPerArtist ? spread : overflow).push(r);
+    used.set(artist, count + 1);
+  }
+  return [...spread, ...overflow].slice(0, k).map((r) => ({ ...r, ...detail.get(r.songId) }));
 }
 
 // ----------------------------------------------------------------------------

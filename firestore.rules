@@ -71,7 +71,7 @@ match /listening_history/{eventId} {
          request.resource.data.hostUid == resource.data.hostUid &&
          request.resource.data.updatedAt == request.time &&
          request.resource.data.get('queue', []).size() <= 30 &&
-         request.resource.data.get('autoplay', 'random') in ['random', 'collection'] &&
+         request.resource.data.get('autoplay', 'random') in ['random', 'collection', 'room'] &&
          (request.resource.data.get('ended', false) == true ||
           !('updatedAt' in resource.data) ||
           request.time > resource.data.updatedAt + duration.value(500, 'ms')));
@@ -89,10 +89,20 @@ match /listening_history/{eventId} {
       }
 
       // Who is in the room: one doc per account, refreshed every ~20 s, removed on leave.
+      // `taste` ("Gu phòng") holds only artist/genre weights, capped in size, written by its own
+      // account. NOTE: rules cannot hide one field, so it is as readable as the member doc itself
+      // (anyone with the room link); the listening history stays owner-only.
       match /members/{memberId} {
+        function isTasteSummary(t) {
+          return t is map && t.keys().hasOnly(['v', 'n', 'artists', 'genres']) &&
+            t.v == 1 && t.n is int &&
+            t.artists is map && t.artists.size() <= 12 &&
+            t.genres is map && t.genres.size() <= 8;
+        }
         allow read: if true;
         allow create, update: if request.auth != null && request.auth.uid == memberId &&
-          request.resource.data.keys().hasOnly(['name', 'role', 'joinedAt', 'seenAt']) &&
+          request.resource.data.keys().hasOnly(['name', 'role', 'joinedAt', 'seenAt', 'taste']) &&
+          (!('taste' in request.resource.data) || isTasteSummary(request.resource.data.taste)) &&
           request.resource.data.name is string && request.resource.data.name.size() <= 60 &&
           request.resource.data.get('role', 'guest') in ['host', 'guest'] &&
           request.resource.data.seenAt == request.time;
