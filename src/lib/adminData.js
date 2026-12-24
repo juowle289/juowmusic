@@ -439,6 +439,28 @@ export const artistsAdmin = {
   },
 };
 
+/** Removes a song's previous audio from Vercel Blob. Call ONLY after the song doc was saved with a
+ * different (or empty) audioSrc. A file another song still points to ("Duplicate" copies the URL) is
+ * kept. Never throws: resolves to '' or a soft warning for the form. */
+export async function deleteReplacedAudio(url) {
+  if (!url || !/^https:\/\/[^/]+\.public\.blob\.vercel-storage\.com\//i.test(url)) return '';
+  try {
+    const inUse = await getDocs(query(collection(db, 'songs'), where('audioSrc', '==', url)));
+    if (!inUse.empty) return '';
+    const token = await auth.currentUser?.getIdToken();
+    const res = await fetch('/api/blob-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ url }),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+    return '';
+  } catch (error) {
+    console.warn('[admin] could not delete the old audio file:', url, error);
+    return 'The old audio file could not be removed from Blob (see console).';
+  }
+}
+
 // ---- Countries (name + flag image on Vercel Blob) --------------------------
 
 const baseCountriesAdmin = makeAdminCollection('countries');

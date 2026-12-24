@@ -1,20 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Send, Smile } from 'lucide-react';
 import { CHAT_EMOJIS, REACTIONS } from '@/lib/partyEmojis';
 import { cn } from '@/lib/utils';
 
-/** Room chat. Fills its parent (the sidebar): messages scroll, the composer stays put. */
-export default function ChatPanel({ messages, onSend, onReact, selfName, needsNickname, nicknameInput, setNicknameInput, onSaveNickname }) {
+// A message still waiting for the server has no createdAt yet: it is the newest.
+const timeOf = (item) => item.at ?? item.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+
+/** Room chat. Fills its parent (the sidebar): messages scroll, the composer stays put.
+ * `notices` are the join / leave system lines, shown in between by time. */
+export default function ChatPanel({ messages, notices = [], onSend, onReact, selfName, needsNickname, nicknameInput, setNicknameInput, onSaveNickname }) {
   const [text, setText] = useState('');
   const [picker, setPicker] = useState(false);
   const [cooling, setCooling] = useState(false);
-  const endRef = useRef(null);
+  const logRef = useRef(null);
   const inputRef = useRef(null);
+  const items = useMemo(() => [...messages, ...notices].sort((a, b) => timeOf(a) - timeOf(b)), [messages, notices]);
 
+  // Scroll the log itself (scrollIntoView would also scroll the sheet / page around it).
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length]);
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' });
+  }, [items.length]);
+
+  // Stay at the latest message when the panel changes height (bottom sheet, phone keyboard).
+  useEffect(() => {
+    const log = logRef.current;
+    if (!log || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      log.scrollTop = log.scrollHeight;
+    });
+    observer.observe(log);
+    return () => observer.disconnect();
+  }, []);
 
   const react = (emoji) => {
     if (onReact(emoji) === false) {
@@ -33,9 +50,16 @@ export default function ChatPanel({ messages, onSend, onReact, selfName, needsNi
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm" role="log" aria-live="polite" aria-label="Chat messages">
-        {messages.length === 0 && <p className="py-10 text-center text-sm text-white/35">Quiet in here. Say hi, or send a reaction.</p>}
-        {messages.map((m) => {
+      <div ref={logRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 text-sm" role="log" aria-live="polite" aria-label="Chat messages">
+        {items.length === 0 && <p className="py-10 text-center text-sm text-white/35">Quiet in here. Say hi, or send a reaction.</p>}
+        {items.map((m) => {
+          if (m.system) {
+            return (
+              <p key={`system-${m.id}`} className="break-words text-center text-[0.68rem] text-white/40">
+                {m.text}
+              </p>
+            );
+          }
           const mine = m.name === selfName;
           return (
             <div key={m.id} className={cn('flex flex-col', mine ? 'items-end' : 'items-start')}>
@@ -44,7 +68,6 @@ export default function ChatPanel({ messages, onSend, onReact, selfName, needsNi
             </div>
           );
         })}
-        <div ref={endRef} />
       </div>
 
       <div className="border-t border-white/10 p-3">

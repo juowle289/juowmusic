@@ -32,6 +32,19 @@ function safeFileName(name) {
   return `${slugify(base) || 'file'}${ext ? `.${ext}` : ''}`;
 }
 
+/** `upload()` hides the server's error text, so ask first whether the name is taken (api/blob-upload.js
+ * enforces the same rule when issuing the token). Any other failure is left for upload() to report. */
+async function assertNameIsFree(pathname, idToken) {
+  const res = await fetch('/api/blob-upload', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'juow.check-exists', payload: { pathname, clientPayload: idToken } }),
+  });
+  if (res.status !== 409) return;
+  const data = await res.json().catch(() => ({}));
+  throw new Error(data.error || 'File này đã tồn tại trên Blob, vui lòng đổi tên file trước khi tải lên.');
+}
+
 /**
  * Uploads a file straight from the browser to Vercel Blob (the file bytes
  * never touch our own server - only a short-lived token exchange does, via
@@ -51,6 +64,8 @@ export async function uploadAdminFile(file, folder, onProgress, { fileName } = {
   // upload name, keeping only the extension - re-uploading replaces it.
   const ext = file.name.includes('.') ? `.${file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '')}` : '';
   const finalName = fileName ? `${slugify(fileName) || 'file'}${ext}` : safeFileName(file.name);
+
+  await assertNameIsFree(`${folder}/${finalName}`, idToken);
 
   const blob = await upload(`${folder}/${finalName}`, file, {
     access: 'public',

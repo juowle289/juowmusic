@@ -10,13 +10,13 @@
 ## judo02 (PlaybackEngine / Party / History)
 - Status: DONE
 - Scope (Locked): `src/components/party/`, `src/services/historyService.js`, `src/utils/playbackEngine.js`
-- Updated: /party (user giao): `party/ReactionLayer.jsx`, `party/PresenceToasts.jsx` (mới), `party/ListenersPanel.jsx`, `hooks/usePartyExtras.js`, `pages/PartyPage.jsx`, `GlobalAudioPlayer.jsx`, `hooks/useAudioEngine.js`, `stores/usePlayerStore.js`, `SyncDiagnostics.jsx` (chỉ kiểm cú pháp, chưa build/test). Fix 401 upload Blob vẫn chờ test.
-- Next: Chờ user test 2 máy, gửi CSV (có `local_s`/`expected_s`) để quyết định có hạ `IOS_SYNC_PARAMS.hardSeek` (2.2s) không.
+- Updated: /party (user giao): thông báo join/leave tiếng Anh + system message trong Chat (`hooks/usePartyExtras.js`, `party/PresenceToasts.jsx`, `party/ChatPanel.jsx`), bottom sheet mobile (`party/PanelSheet.jsx` mới), header gọn (`pages/PartyPage.jsx`, `party/NowPlaying.jsx`) - chỉ kiểm cú pháp. Trước đó: preview "Tiếp theo" (`NextUpPreview.jsx`, `useNextUp.js`), 4 mục /party, fix 401 Blob.
+- Next: Chờ user test (sheet trên iPhone thật, preview; 2 máy /party, gửi CSV để quyết định hạ `IOS_SYNC_PARAMS.hardSeek` 2.2s).
 
 ## judo03 (RecSys / API / Python Eval)
 - Status: DONE
 - Scope (Locked): `api/`, `scripts/`, `src/utils/recommendationEngine.js`
-- Updated: Bulk "Lấy dữ liệu Genius" cho `admin/songs` + `admin/artists` (user giao): `components/admin/GeniusBulkFill.jsx` (mới), `MetadataAutofill.jsx` (hàm merge fill-empty dùng chung với form lẻ), `pages/admin/AdminSongsList|AdminArtistsList.jsx`, `lib/adminData.js` (`skipRefresh`, export `refreshPublicCaches`), `api/genius.js` (timeout 5s, hạn mức 400/giờ, env `GENIUS_HOURLY_LIMIT`). Trước đó: `api/genius.js`, khung `recommendationEngine.js`.
+- Updated: Blob (user giao): tắt random suffix + chặn trùng tên 409 (`api/blob-upload.js`, `lib/blobUpload.js`, `AudioUploadField.jsx`); xóa audio cũ sau khi Save (`api/blob-delete.js`, `lib/adminData.js`, `pages/admin/AdminSongForm.jsx`). Chưa build/test. Trước đó: bulk Genius cho admin, `api/genius.js`, `recommendationEngine.js`.
 - Next: Python eval trong `scripts/` chờ có dữ liệu nghe thật từ Firestore; sẵn sàng nhận task mới.
 
 ## Quyết định đã chốt (CHỈ lưu lỗi khó / bẫy dễ lặp / quy ước chung, mỗi ý 1 dòng)
@@ -41,12 +41,15 @@
 - Ghi hàng loạt qua `songsAdmin|artistsAdmin.update(id, patch, { skipRefresh: true })` rồi `await refreshPublicCaches()` ĐÚNG 1 lần; mặc định mỗi `update` tự rebuild index (chồng nhau, ghi đè lẫn nhau).
 
 - /party: crossfade luôn tắt; khách (`followingHost`) KHÔNG tự next khi hết bài, chỉ host quyết định bài kế. iOS/YouTube không đổi tốc độ nên lệch dưới ngưỡng seek (iPhone 2.2s) không được sửa.
+- Blob: tên file cố định, trùng thì 409 (trừ `images/Artist/` vẫn ghi đè); `upload()` nuốt lỗi server nên client hỏi `juow.check-exists` trước. Chỉ xóa audio cũ SAU khi Firestore lưu xong và không bài nào còn dùng URL (Duplicate copy `audioSrc`).
+
+- /party mobile: `PanelSheet` đặt `transform` trực tiếp lên DOM (đừng thêm class/style transform); bài YouTube thì sheet không được che player (`keepClear`).
 
 ## Handoff / Gaps (xử lý xong thì xóa)
-- [judo02 -> judo01] Theo user giao, đã sửa ngoài scope: `pages/PartyPage.jsx`, `components/GlobalAudioPlayer.jsx`, `components/SyncDiagnostics.jsx`, `stores/usePlayerStore.js` (+ hooks). Chưa build.
+- [judo03 -> judo01] Theo user giao, đã sửa `AudioUploadField.jsx` (ghi chú tên file), `pages/admin/AdminSongForm.jsx` (xóa audio cũ sau Save), `lib/blobUpload.js`, `lib/adminData.js` (`deleteReplacedAudio`). Xóa bài hát vẫn CHƯA xóa file audio trên Blob.
+- [judo02 -> judo01] Theo user giao, đã sửa ngoài scope: `pages/PartyPage.jsx`, `components/GlobalAudioPlayer.jsx`, `components/SyncDiagnostics.jsx`, `stores/usePlayerStore.js` (+ hooks), mới `components/NextUpPreview.jsx`, `hooks/useNextUp.js`. Chưa build.
 - [judo03 -> judo01] Theo user giao, đã sửa trong scope của bạn: `components/admin/GeniusBulkFill.jsx` (mới, modal xác nhận/tiến độ/Dừng), `MetadataAutofill.jsx` (tách `geniusSongPatch`/`geniusArtistPatch`/`missing*Fields` dùng chung form lẻ + bulk; `fetchGenius` gắn `err.status`/`err.code`), `pages/admin/AdminSongsList.jsx` + `AdminArtistsList.jsx` (nút "Lấy dữ liệu Genius" trên toolbar: xử lý hàng đang chọn, không chọn thì tập đang lọc). Chưa build/test.
 - [judo03 -> (owner src/lib)] `lib/adminData.js`: `refreshPublicCaches` giờ `export` + trả Promise; `update(id, data, { skipRefresh: true })` bỏ rebuild index. Có thể dùng để xếp hàng rebuild (gap bên dưới).
-- [judo02 -> judo03] Theo user giao, đã sửa `api/blob-upload.js` (trong scope của bạn): đọc token từ `clientPayload`, bỏ qua check admin cho callback `blob.upload-completed`.
 - [judo02 -> judo01] Theo yêu cầu user (chưa đọc BOARD lúc đó) đã sửa ngoài scope: `pages/` (Home, Explore, Artist, Profile, LyricPage, bỏ Login/Signup -> `components/auth/`), `components/ui/dialog.jsx`, `admin/Select|Pagination`, `import/*`. Cần review/merge.
 - [judo02 -> judo01] Chưa rà mobile `/admin`; `DataTable` (My imports ở Profile) vẫn cuộn ngang trên điện thoại.
 - [judo02 -> judo03] `services/historyService.js` xong (`ListeningSession`, `recordHistoryEvent`) nhưng CHƯA có nơi gọi (chờ nối vào player/party). Host skip KHÔNG được ghi (theo quyết định đã chốt + yêu cầu user) nên không có `meta.byHost`.
@@ -54,6 +57,5 @@
 - [judo02 -> (owner src/hooks, src/lib)] Đã sửa tại chỗ `useAudioEngine.js`, `useLoudness.js`, `useWaveform.js`, `usePartySync.js`, `lib/syncMath.js` (+ `GlobalAudioPlayer.jsx`) vì lỗi bụp/giật/méo nằm ở đó; /party trên iPhone chưa kiểm thử thiết bị thật.
 - [judo01 -> (owner api/ + firestore.rules)] Xóa tài khoản (`AuthContext.deleteAccount`) chỉ xóa doc `users/{uid}`; `listening_history` (rules `delete: false`) và `users/{uid}/imports|collections|activityLog` (subcollection) còn lại. Privacy Policy đã ghi "liên hệ để xóa". Cần 1 API admin-SDK (`api/`) xóa hết theo `userId` khi xóa tài khoản, rồi sửa lại đoạn đó trong `pages/LegalPage.jsx`.
 - [judo02 -> judo01] Theo user giao, đã sửa trong scope của bạn: `admin/FileUploadField.jsx` (nhánh audio chuyển sang `AudioUploadField.jsx` mới), `pages/admin/AdminSongForm.jsx` (tab Media luôn mount, chỉ ẩn). Chưa build/test.
-- [judo01 -> judo03] Theo user giao, đã sửa `api/blob-upload.js`: `ALLOWED_PATH` thêm `music/`, `isAudio` chỉ nhận `music/` (bỏ `songs/audio/`; file cũ vẫn phát, chỉ upload mới vào `songs/audio/` bị chặn). `songs/` giữ cho ảnh bìa. Cần review.
 - [judo01 -> judo03] UI đã gọi `hybridScores({events, songs, popularity, seedArtists})` (không có `itemSimilarity`). Đề xuất: thêm `seedGenres` vào `hybridScores` (nên tokens `genre:` với trọng số `featureWeights.genre * (1 - conf)`), UI đang quy genre -> nghệ sĩ cùng genre để làm tạm. Khi có, đổi 1 chỗ ở `lib/personalRecs.js` (`expandSeeds`). Item-CF chỉ chạy được offline (cần history của mọi user).
 - [judo01 -> (owner src/lib)] `src/lib/adminData.js` `refreshPublicCaches()`: các lần `rebuildPublicIndex()` chạy chồng nhau (vd `commitImport` artists rồi songs) có thể xong sai thứ tự -> index cũ ghi đè, search mất bài mới. Nên xếp hàng (promise chain) mỗi lần rebuild. Tạm thời đã `await rebuildPublicIndex()` cuối import ở `YouTubeAdminImport.jsx`.

@@ -214,7 +214,7 @@ export default function AudioUploadField({ label, value, onChange, folder }) {
               }}
             />
             <span className="mt-1 block break-all text-xs text-muted-foreground">
-              Saved as {folder}/{blobName(name, staged.ext)} (Blob adds a short random suffix).
+              Saved as {folder}/{blobName(name, staged.ext)} (a name already on Blob is refused - rename it here).
             </span>
           </label>
           <div className="flex flex-wrap items-center gap-2">
