@@ -43,6 +43,8 @@ export const usePlayerStore = create((set, get) => ({
   // Listening Party host: loop the current song instead of moving on.
   repeatOne: false,
   setRepeatOne: (repeatOne) => set({ repeatOne }),
+  // Listening Party guest: the host alone decides the next song (set by PartyPage).
+  followingHost: false,
   // true after the browser refused to start audio (no user gesture yet).
   playbackBlocked: false,
   // { time, nonce } | null - a request from outside GlobalAudioPlayer (e.g.

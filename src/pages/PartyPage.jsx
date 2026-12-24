@@ -7,6 +7,7 @@ import usePartyConductor from '@/hooks/usePartyConductor';
 import usePartyExtras from '@/hooks/usePartyExtras';
 import Backdrop from '@/components/party/Backdrop';
 import ReactionLayer from '@/components/party/ReactionLayer';
+import PresenceToasts from '@/components/party/PresenceToasts';
 import NowPlaying from '@/components/party/NowPlaying';
 import QueuePanel from '@/components/party/QueuePanel';
 import ChatPanel from '@/components/party/ChatPanel';
@@ -99,7 +100,7 @@ export default function PartyPage() {
   const [startingOwn, setStartingOwn] = useState(false);
 
   const { party, messages, sendMessage } = usePartySync(partyId, role, displayName);
-  const { members, events, sendReaction } = usePartyExtras(partyId, displayName, role);
+  const { members, membersReady, reactionStore, sendReaction } = usePartyExtras(partyId, displayName, role);
   usePartyConductor(role === 'host');
 
   const localSong = usePlayerStore((s) => s.currentSong);
@@ -112,6 +113,11 @@ export default function PartyPage() {
   const duration = usePlayerStore((s) => s.duration);
   const lyrics = useLyrics(song, duration);
   const ended = Boolean(party?.ended && role === 'guest');
+  // While following a live host, this device must never pick the next song by itself.
+  useEffect(() => {
+    usePlayerStore.setState({ followingHost: role === 'guest' && !ended });
+    return () => usePlayerStore.setState({ followingHost: false });
+  }, [role, ended]);
   const listeners = Math.max(1, members.length);
   const roomTitle = role === 'host' ? 'Your room' : `${party?.hostName || 'Host'}'s room`;
   const unread = panelOpen && tab === 'chat' ? 0 : Math.max(0, messages.length - seenCount);
@@ -209,7 +215,8 @@ export default function PartyPage() {
   return (
     <div className="relative flex min-h-screen flex-col text-white lg:h-screen lg:overflow-hidden">
       <Backdrop cover={song?.coverSrc} />
-      <ReactionLayer events={events} />
+      <ReactionLayer store={reactionStore} />
+      <PresenceToasts members={members} ready={membersReady} />
 
       {/* ---------------------------------------------------------- top bar */}
       <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/20 bg-white/[0.08] px-3 shadow-[0_8px_32px_rgba(0,0,0,0.18)] backdrop-blur-2xl sm:px-5">

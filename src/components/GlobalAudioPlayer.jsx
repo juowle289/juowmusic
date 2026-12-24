@@ -326,6 +326,15 @@ export default function GlobalAudioPlayer() {
   const canSkip = Boolean(user);
   // A listening party keeps advancing its own queue whoever hosts it, signed in or not.
   const canAdvance = canSkip || location.pathname.startsWith("/party/");
+  // In a room, crossfade is off: it starts the next song seconds early on whichever device
+  // reaches the fade first. The person's own setting is left as it was.
+  const inParty = location.pathname.startsWith("/party/");
+  const crossfadeOn = crossfadeEnabled && !inParty;
+  const crossfadeTitle = inParty
+    ? "Crossfade đang tạm tắt trong phòng nghe chung để giữ đồng bộ"
+    : crossfadeEnabled
+      ? "Crossfade: on"
+      : "Crossfade: off";
 
   const [isFullscreen, setFullscreen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -506,13 +515,16 @@ export default function GlobalAudioPlayer() {
   };
   const engine = useAudioEngine({
     // Looping one song never crossfades into the next one.
-    crossfadeEnabled: crossfadeEnabled && !repeatOne,
+    crossfadeEnabled: crossfadeOn && !repeatOne,
     activeGain,
     upcomingGain,
     nextTrack,
     onTimeUpdate: setCurrentTime,
     onDurationChange: setDuration,
     onEnded: () => {
+      // A guest waits for the host's next song; picking one from its own queue put it on a
+      // different song, ahead of the host.
+      if (usePlayerStore.getState().followingHost) return;
       if (usePlayerStore.getState().repeatOne) {
         engineRef.current.seek(0);
         engineRef.current.play();
@@ -1059,16 +1071,17 @@ export default function GlobalAudioPlayer() {
                 <button
                   type="button"
                   onClick={toggleCrossfade}
+                  disabled={inParty}
                   aria-label={
-                    crossfadeEnabled
+                    crossfadeOn
                       ? "Turn off crossfade"
                       : "Turn on crossfade"
                   }
-                  aria-pressed={crossfadeEnabled}
-                  title={crossfadeEnabled ? "Crossfade: on" : "Crossfade: off"}
+                  aria-pressed={crossfadeOn}
+                  title={crossfadeTitle}
                   className={cn(
-                    "hidden shrink-0 rounded-full p-1.5 transition-colors sm:block hover:font-bold hover:text-ui-fg hover:[&>svg]:stroke-[2.5]",
-                    crossfadeEnabled
+                    "hidden shrink-0 rounded-full p-1.5 transition-colors disabled:opacity-40 sm:block hover:font-bold hover:text-ui-fg hover:[&>svg]:stroke-[2.5]",
+                    crossfadeOn
                       ? "font-bold text-ui-fg [&>svg]:stroke-[2.5]"
                       : "text-ui-fg/40",
                   )}
@@ -1241,16 +1254,17 @@ export default function GlobalAudioPlayer() {
                 <button
                   type="button"
                   onClick={toggleCrossfade}
+                  disabled={inParty}
                   aria-label={
-                    crossfadeEnabled
+                    crossfadeOn
                       ? "Turn off crossfade"
                       : "Turn on crossfade"
                   }
-                  aria-pressed={crossfadeEnabled}
-                  title={crossfadeEnabled ? "Crossfade: on" : "Crossfade: off"}
+                  aria-pressed={crossfadeOn}
+                  title={crossfadeTitle}
                   className={cn(
-                    "absolute right-[5.75rem] top-[calc(0.5rem+env(safe-area-inset-top))] grid size-11 place-items-center transition-colors",
-                    crossfadeEnabled
+                    "absolute right-[5.75rem] top-[calc(0.5rem+env(safe-area-inset-top))] grid size-11 place-items-center transition-colors disabled:opacity-40",
+                    crossfadeOn
                       ? "text-juow-accent"
                       : "text-white/60 hover:text-white",
                   )}

@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import Field from '@/components/admin/Field';
 import FileUploadField from '@/components/admin/FileUploadField';
+import { AUDIO_FOLDER } from '@/lib/blobUpload';
 import QaListField from '@/components/admin/QaListField';
 import GenreSelect from '@/components/admin/GenreSelect';
 import { SongAutofill } from '@/components/admin/MetadataAutofill';
@@ -479,7 +480,7 @@ function SongFormInner({ id }) {
       {/* Always mounted (only hidden): a file waiting to be uploaded must survive a look at another tab. */}
       <div className={cn('space-y-5', tab !== 'Media' && 'hidden')}>
         <FileUploadField label="Cover art" kind="image" value={form.coverSrc} onChange={(v) => set('coverSrc', v)} folder="songs/covers" />
-        <FileUploadField label="Audio file" kind="audio" value={form.audioSrc} onChange={(v) => set('audioSrc', v)} folder="songs/audio" />
+        <FileUploadField label="Audio file" kind="audio" value={form.audioSrc} onChange={(v) => set('audioSrc', v)} folder={AUDIO_FOLDER} />
       </div>
 
       {errors.length > 0 && (

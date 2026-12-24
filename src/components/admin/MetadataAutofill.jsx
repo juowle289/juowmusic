@@ -46,8 +46,70 @@ export async function fetchGenius(params) {
     headers: { Authorization: `Bearer ${await user.getIdToken()}` },
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.message || data.error || `Genius lookup failed (${res.status}).`);
+  if (!res.ok) {
+    const err = new Error(data.message || data.error || `Genius lookup failed (${res.status}).`);
+    err.status = res.status;
+    err.code = data.error || '';
+    throw err;
+  }
   return data;
+}
+
+// ---- Fill-empty-only merge rules, shared by the single forms below and the bulk fetch (GeniusBulkFill) ----
+
+const isEmpty = (v) => !String(v ?? '').trim();
+// [doc/form key, key in the api/genius.js song response, label]
+const SONG_FILL = [
+  ['releaseDate', 'releaseDate', 'ngày phát hành'],
+  ['producers', 'producers', 'producer'],
+  ['description', 'description', 'mô tả'],
+  ['coverSrc', 'cover', 'ảnh bìa'],
+];
+
+/** Song fields (of a form or a stored doc) that Genius could still fill = the empty ones. */
+export const missingSongFields = (form) => SONG_FILL.filter(([key]) => isEmpty(form[key])).map(([key]) => key);
+
+/** Genius song response -> { patch, filled }: ONLY fields that are empty in `form`, never an overwrite. */
+export function geniusSongPatch(form, g) {
+  const patch = {};
+  const filled = [];
+  SONG_FILL.forEach(([key, gKey, label]) => {
+    if (g[gKey] && isEmpty(form[key])) {
+      patch[key] = g[gKey];
+      filled.push(label);
+    }
+  });
+  return { patch, filled };
+}
+
+const bioQuestion = (name) => `${name} là ai?`;
+
+/** Artist fields that Genius could still fill: avatar, bio (as the "<name> là ai?" FAQ row) and links. */
+export function missingArtistFields(form, name) {
+  const out = [];
+  if (isEmpty(form.avatarImg)) out.push('avatarImg');
+  if (!(form.faq ?? []).some((q) => q.question === bioQuestion(name))) out.push('faq');
+  if ((form.links ?? []).length === 0) out.push('links');
+  return out;
+}
+
+/** Genius artist response -> { patch, filled }: ONLY fields that are empty in `form`, never an overwrite. */
+export function geniusArtistPatch(form, g, name) {
+  const patch = {};
+  const filled = [];
+  if (g.avatar && isEmpty(form.avatarImg)) {
+    patch.avatarImg = g.avatar;
+    filled.push('ảnh đại diện');
+  }
+  if (g.bio && !(form.faq ?? []).some((q) => q.question === bioQuestion(name))) {
+    patch.faq = [...(form.faq ?? []), { question: bioQuestion(name), answer: g.bioUrl ? `${g.bio}\n\nNguồn: ${g.bioUrl}` : g.bio }];
+    filled.push('tiểu sử');
+  }
+  if (Array.isArray(g.links) && g.links.length && (form.links ?? []).length === 0) {
+    patch.links = g.links;
+    filled.push('links');
+  }
+  return { patch, filled };
 }
 
 const btn =
@@ -112,20 +174,7 @@ export function ArtistAutofill({ name, form, onApply }) {
         setMsg({ tone: 'warn', text: `Genius không tìm thấy nghệ sĩ "${trimmed}". Thử đúng tên quốc tế, hoặc dùng nút Wikipedia.` });
         return;
       }
-      const patch = {};
-      const filled = [];
-      if (g.avatar && !String(form.avatarImg ?? '').trim()) {
-        patch.avatarImg = g.avatar;
-        filled.push('ảnh đại diện');
-      }
-      if (g.bio && !(form.faq ?? []).some((q) => q.question === `${trimmed} là ai?`)) {
-        patch.faq = [...(form.faq ?? []), { question: `${trimmed} là ai?`, answer: g.bioUrl ? `${g.bio}\n\nNguồn: ${g.bioUrl}` : g.bio }];
-        filled.push('tiểu sử');
-      }
-      if (Array.isArray(g.links) && g.links.length && (form.links ?? []).length === 0) {
-        patch.links = g.links;
-        filled.push('links');
-      }
+      const { patch, filled } = geniusArtistPatch(form, g, trimmed);
       if (filled.length === 0) {
         setMsg({ tone: 'warn', text: 'Các ô Genius có thể điền đều đã có dữ liệu - không ghi đè gì.' });
         return;
@@ -182,19 +231,7 @@ export function SongAutofill({ title, artist, form, onApply }) {
         setMsg({ tone: 'warn', text: `Genius không tìm thấy bài "${title.trim()}" của ${artist.trim()}. Kiểm tra lại tên bài / nghệ sĩ.` });
         return;
       }
-      const patch = {};
-      const filled = [];
-      [
-        ['releaseDate', g.releaseDate, 'ngày phát hành'],
-        ['producers', g.producers, 'producer'],
-        ['description', g.description, 'mô tả'],
-        ['coverSrc', g.cover, 'ảnh bìa'],
-      ].forEach(([key, value, label]) => {
-        if (value && !String(form[key] ?? '').trim()) {
-          patch[key] = value;
-          filled.push(label);
-        }
-      });
+      const { patch, filled } = geniusSongPatch(form, g);
       if (filled.length === 0) {
         setMsg({ tone: 'warn', text: 'Các ô Genius có thể điền đều đã có dữ liệu - không ghi đè gì.' });
         return;

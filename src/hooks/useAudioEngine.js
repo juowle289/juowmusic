@@ -84,6 +84,9 @@ export default function useAudioEngine({
 
   useEffect(() => {
     crossfadeEnabledRef.current = crossfadeEnabled;
+    // Switched off (a party room, repeat-one, the button) while a fade is running: stop it.
+    if (!crossfadeEnabled) cancelCrossfade();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [crossfadeEnabled]);
   useEffect(() => {
     upcomingGainRef.current = upcomingGain;
@@ -554,7 +557,11 @@ export default function useAudioEngine({
       }
       if (audio.readyState >= 1) {
         // HAVE_METADATA or better - safe to set immediately.
+        const wasEnded = audio.ended;
         audio.currentTime = time;
+        // A finished element stays stopped after a seek (a party guest following a host who
+        // repeats the song): start it again.
+        if (wasEnded && wantPlayingRef.current) audio.play().catch(() => {});
       } else {
         // No metadata yet (e.g. seek requested right after switching
         // tracks) - setting currentTime now is unreliable across browsers

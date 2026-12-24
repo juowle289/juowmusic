@@ -23,7 +23,8 @@ const MB = 1024 * 1024;
 
 // The admin forms only ever upload under these folders (see FileUploadField's
 // `folder` prop) - refuse anything else, plus any path-traversal attempt.
-const ALLOWED_PATH = /^(songs|artists|countries|images\/Artist)\/[a-z0-9._/-]+$/i;
+// Blob layout: music/ (song audio), songs/ (covers), images/, videos/.
+const ALLOWED_PATH = /^(music|songs|artists|countries|images\/Artist)\/[a-z0-9._/-]+$/i;
 
 /**
  * Issues short-lived, scoped upload tokens for @vercel/blob's client-side
@@ -52,9 +53,9 @@ export default async function handler(request, response) {
       request,
       onBeforeGenerateToken: async (pathname) => {
         if (!ALLOWED_PATH.test(pathname) || pathname.includes('..')) {
-          throw new Error('Uploads are only allowed under songs/, artists/, countries/ and images/Artist/.');
+          throw new Error('Uploads are only allowed under music/, songs/, artists/, countries/ and images/Artist/.');
         }
-        const isAudio = pathname.startsWith('songs/audio/');
+        const isAudio = pathname.startsWith('music/');
 
         // images/Artist/<slug>.<ext> are fixed, slug-named files: no random
         // suffix, and a re-upload replaces the old file (whatever its

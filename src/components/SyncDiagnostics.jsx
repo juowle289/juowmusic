@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Activity, ChevronDown, Download } from 'lucide-react';
 import { useClockStore } from '@/lib/clockSync';
 import { summarize, usePartyMetrics } from '@/lib/partyMetrics';
+import { usePlayerStore } from '@/stores/usePlayerStore';
 import { cn } from '@/lib/utils';
 
 const QUALITY = {
@@ -18,6 +19,12 @@ function Stat({ label, value, hint }) {
       <p className="mt-0.5 font-mono text-sm tabular-nums text-white">{value}</p>
     </div>
   );
+}
+
+/** The host's own playhead, to hold next to a guest's Local / Expected. */
+function HostPosition() {
+  const position = usePlayerStore((s) => s.currentTime);
+  return <Stat label="Host position" value={`${position.toFixed(2)} s`} hint="This device's playhead (updates about 4 times a second)" />;
 }
 
 /** Sparkline of the last N drift samples, +-500 ms full scale, 0 in the middle. */
@@ -57,8 +64,8 @@ export default function SyncDiagnostics({ role, party }) {
   const [qLabel, qTone] = QUALITY[clock.quality] ?? QUALITY.unsynced;
 
   function exportCsv() {
-    const header = 't_iso,drift_ms,playback_rate,action';
-    const rows = samples.map((s) => `${new Date(s.t).toISOString()},${s.drift.toFixed(1)},${s.rate.toFixed(3)},${s.action}`);
+    const header = 't_iso,drift_ms,playback_rate,action,local_s,expected_s';
+    const rows = samples.map((s) => `${new Date(s.t).toISOString()},${s.drift.toFixed(1)},${s.rate.toFixed(3)},${s.action},${s.local?.toFixed(3) ?? ''},${s.expected?.toFixed(3) ?? ''}`);
     const meta = `# clock_offset_ms=${clock.offset.toFixed(1)} best_rtt_ms=${clock.rtt?.toFixed(1)} jitter_ms=${clock.jitter?.toFixed(1)} manual_trim_ms=${manualTrimMs}`;
     const blob = new Blob([`${meta}\n${header}\n${rows.join('\n')}`], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -93,10 +100,15 @@ export default function SyncDiagnostics({ role, party }) {
           </div>
 
           {role === 'host' ? (
-            <p className="text-xs leading-relaxed text-white/50">
-              You are the reference: every few seconds (and instantly on play / pause / song change / scrub) your position is broadcast together with the
-              shared-clock time at which it was read{party?.clockQuality ? ` (clock: ${party.clockQuality})` : ''}. Guests extrapolate from it.
-            </p>
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <HostPosition />
+              </div>
+              <p className="text-xs leading-relaxed text-white/50">
+                You are the reference: every few seconds (and instantly on play / pause / song change / scrub) your position is broadcast together with the
+                shared-clock time at which it was read{party?.clockQuality ? ` (clock: ${party.clockQuality})` : ''}. Guests extrapolate from it.
+              </p>
+            </>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -105,8 +117,12 @@ export default function SyncDiagnostics({ role, party }) {
                 <Stat label="95th pct" value={stats ? `${stats.p95.toFixed(0)} ms` : '—'} />
                 <Stat label="Rate / seeks" value={`${(latest?.rate ?? 1).toFixed(3)}× · ${seeks}`} hint={`${rateChanges} rate adjustments, ${seeks} hard seeks`} />
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Stat label="Local" value={latest?.local == null ? '—' : `${latest.local.toFixed(2)} s`} hint="Where this device's player is" />
+                <Stat label="Expected" value={latest?.expected == null ? '—' : `${latest.expected.toFixed(2)} s`} hint="Where it should be, worked out from the host's position and the shared clock" />
+              </div>
               <DriftChart samples={samples} />
-              <p className="text-[11px] text-white/40">Last ~40 s, dashed line = perfectly in sync, faint lines = ±100 ms. Small errors are corrected by speeding up/slowing down by at most 5 % (inaudible); only errors above 500 ms cause a seek.</p>
+              <p className="text-[11px] text-white/40">Last ~40 s, dashed line = perfectly in sync, faint lines = ±100 ms. Correction depends on the device: iPhone and YouTube never change speed, and only seek when the error is large (iPhone: above 2.2 s).</p>
 
               <label className="block text-xs text-white/60">
                 Output latency trim: <span className="font-mono text-white">{manualTrimMs >= 0 ? '+' : ''}{manualTrimMs} ms</span>
