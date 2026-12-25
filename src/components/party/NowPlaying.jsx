@@ -1,11 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import ElasticScrubber from '@/components/party/ElasticScrubber';
 import { Pause, Play, Radio, Repeat1, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getCatalog, shuffled } from '@/lib/trackCatalog';
 import { handleImageError } from '@/lib/imageFallback';
 import PartyYouTube from '@/components/party/PartyYouTube';
-import VinylDisc from '@/components/VinylDisc';
 import { isYouTubeSong } from '@/lib/partySong';
 import { cn } from '@/lib/utils';
 
@@ -14,27 +14,32 @@ const fmt = (s) => {
   return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 };
 
-function Range({ value, max, onChange, disabled, label }) {
-  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
+/** Tilts its content towards the mouse. The outer box is measured and never transforms, so the
+ * tilt cannot feed back into the pointer maths. Off for touch and prefers-reduced-motion. */
+function TiltCover({ children }) {
+  const reduce = useReducedMotion();
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const rotateX = useSpring(x, { stiffness: 220, damping: 20 });
+  const rotateY = useSpring(y, { stiffness: 220, damping: 20 });
+  const reset = () => {
+    x.set(0);
+    y.set(0);
+  };
   return (
-    <div className="group relative h-5">
-      <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-white/20">
-        <div className="h-full rounded-full bg-white" style={{ width: `${pct}%` }} />
-      </div>
-      {!disabled && (
-        <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white opacity-0 transition-opacity group-hover:opacity-100" style={{ left: `${pct}%` }} />
-      )}
-      <input
-        type="range"
-        min={0}
-        max={Math.max(max, 1)}
-        step={0.1}
-        value={value}
-        disabled={disabled}
-        aria-label={label}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
-      />
+    <div
+      className="relative z-10 size-full [perspective:800px]"
+      onPointerMove={(e) => {
+        if (reduce || e.pointerType !== 'mouse') return;
+        const r = e.currentTarget.getBoundingClientRect();
+        x.set((0.5 - (e.clientY - r.top) / r.height) * 16);
+        y.set(((e.clientX - r.left) / r.width - 0.5) * 16);
+      }}
+      onPointerLeave={reset}
+    >
+      <motion.div className="size-full" style={{ rotateX, rotateY }}>
+        {children}
+      </motion.div>
     </div>
   );
 }
@@ -85,6 +90,15 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
     if (pick) store.getState().playSong(pick, true);
   };
 
+  // Unmuting goes back to the level from before the mute.
+  const lastVolumeRef = useRef(0.85);
+  const toggleMute = () => {
+    if (volume > 0) lastVolumeRef.current = volume;
+    store.getState().setVolume(volume > 0 ? 0 : lastVolumeRef.current);
+  };
+  // Time under the finger while the progress bar is being dragged.
+  const [seekPreview, setSeekPreview] = useState(null);
+
   // --- one width for the whole card -------------------------------------------------------
   // The cover's height follows the window height (so the card always fits without scrolling);
   // the card is never narrower than the controls need (18rem).
@@ -93,8 +107,8 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
   const widthClass = isYouTube
     ? compact
       ? 'w-full max-w-sm lg:w-[22.5rem]'
-      : 'w-full max-w-md lg:w-[var(--video-w)] lg:max-w-none'
-    : 'w-[min(18rem,100%)] lg:w-[max(var(--cover-h),18rem)]';
+      : 'w-full max-w-md lg:w-[var(--video-w)] lg:max-w-full'
+    : 'w-[min(18rem,100%)] lg:w-[max(var(--cover-h),18rem)] lg:max-w-full';
 
   return (
     <div className={cn('mx-auto flex flex-col items-center text-center', widthClass)} style={{ '--cover-h': cover, '--video-w': videoWidth }}>
@@ -107,16 +121,11 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
         <div className={cn('relative aspect-square shrink-0 lg:aspect-auto lg:h-[var(--cover-h)] lg:w-full', compact ? 'w-full' : 'w-[clamp(8rem,calc(100dvh-26rem),100%)]')}>
           {song && (
             <>
-              {/* Soft glow in the cover's own colours, and the site's vinyl sliding out from behind it. */}
+              {/* Soft glow in the cover's own colours. */}
               <img aria-hidden src={song.coverSrc} alt="" className="pointer-events-none absolute inset-0 size-full scale-105 rounded-[4px] object-cover opacity-55 blur-3xl" />
-              <VinylDisc
-                labelId="party"
-                labelSrc={song.coverSrc}
-                spinning={isPlaying}
-                className={cn('pointer-events-none absolute right-0 top-[4%] z-0 hidden aspect-square h-[92%] transition-transform duration-700 ease-out lg:block', isPlaying ? 'translate-x-[30%]' : 'translate-x-[4%]')}
-              />
             </>
           )}
+          <TiltCover>
           <AnimatePresence mode="wait" initial={false}>
             {song ? (
               <motion.img
@@ -136,6 +145,7 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
               </div>
             )}
           </AnimatePresence>
+          </TiltCover>
         </div>
       )}
 
@@ -160,10 +170,10 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
       </div>
 
       {/* Progress */}
-      <div className="mt-2 w-full lg:mt-5">
-        <Range value={currentTime} max={duration} disabled={!isHost || !song} label="Seek" onChange={(t) => store.getState().requestSeek(t)} />
-        <div className="mt-1 flex justify-between font-mono text-[0.7rem] tabular-nums text-white/50">
-          <span>{fmt(currentTime)}</span>
+      <div className="mt-1 w-full lg:mt-4">
+        <ElasticScrubber value={currentTime} max={duration} disabled={!isHost || !song} label="Seek" onSeek={(t) => store.getState().requestSeek(t)} onPreview={setSeekPreview} />
+        <div className="flex justify-between text-xs tabular-nums text-white/65">
+          <span>{fmt(seekPreview ?? currentTime)}</span>
           <span>{fmt(duration)}</span>
         </div>
       </div>
@@ -210,7 +220,7 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
         )}
 
         <div className="flex items-center justify-end text-white/60">
-          <button type="button" onClick={() => store.getState().setVolume(volume > 0 ? 0 : 0.85)} aria-label={volume > 0 ? 'Mute' : 'Unmute'} title={volume > 0 ? 'Mute' : 'Unmute'} className={ghostBtn}>
+          <button type="button" onClick={toggleMute} aria-label={volume > 0 ? 'Mute' : 'Unmute'} title={volume > 0 ? 'Mute' : 'Unmute'} className={ghostBtn}>
             {volume > 0 ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
           </button>
         </div>

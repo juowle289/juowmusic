@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
 
 const MOBILE = '(max-width: 1023.98px)'; // below Tailwind's lg
@@ -142,7 +143,11 @@ export default function PanelSheet({ mobile, snap, onSnapChange, panelOpen, keep
         'flex min-h-0 flex-col overflow-hidden',
         mobile
           ? // Near-opaque instead of blurred: blurring a moving sheet stutters on phones.
-            'fixed inset-x-0 z-40 rounded-t-2xl border-t border-white/20 bg-[#141416]/95 shadow-[0_-12px_40px_rgba(0,0,0,0.5)] will-change-transform'
+            cn(
+              'fixed inset-x-0 z-40 rounded-t-2xl bg-[#141416]/95 will-change-transform',
+              // Soft fade upwards instead of a hard edge; kept tight next to a YouTube player (no overlays on it).
+              keepClear ? 'shadow-[0_-3px_8px_rgba(0,0,0,0.3)]' : 'shadow-[0_-8px_20px_rgba(0,0,0,0.22),0_-28px_56px_rgba(0,0,0,0.38)]',
+            )
           : cn('border-white/15 bg-white/[0.07] backdrop-blur-2xl lg:border-l', !panelOpen && 'lg:border-l-0'),
       )}
       // Only layout here: transform is set directly on the element (see place), also while dragging.
@@ -171,13 +176,15 @@ export default function PanelSheet({ mobile, snap, onSnapChange, panelOpen, keep
             aria-expanded={!collapsed}
             className="flex h-6 w-full items-center justify-center"
           >
-            <span className="h-[5px] w-10 rounded-full bg-white/45" />
+            <svg width="28" height="14" viewBox="0 0 28 14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="text-white/55" aria-hidden>
+              <motion.path initial={false} animate={{ d: collapsed ? 'M4 10 L14 4 L24 10' : 'M4 4 L14 10 L24 4' }} transition={{ type: 'spring', stiffness: 300, damping: 26 }} />
+            </svg>
           </button>
         )}
         {header}
       </div>
       <div
-        className={cn('min-h-0', mobile ? 'w-full shrink-0' : 'w-[26rem] max-w-full flex-1', bodyClassName)}
+        className={cn('min-h-0', mobile ? 'w-full shrink-0' : 'w-[max(320px,min(var(--panel-w,26rem),50vw))] max-w-full flex-1', bodyClassName)}
         style={mobile ? { height: bodyHeight } : undefined}
         inert={collapsed || undefined}
         // Typing needs the room: open fully when a text field gets the focus.
