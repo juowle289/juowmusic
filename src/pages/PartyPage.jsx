@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import PanelResizer, { readPanelWidth } from '@/components/party/PanelResizer';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Check, ChevronLeft, Copy, ListMusic, Loader2, LogOut, MessageCircle, Mic, PanelRightClose, PanelRightOpen, QrCode, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -94,6 +95,8 @@ export default function PartyPage() {
       return true;
     }
   });
+  const [panelWidth, setPanelWidth] = useState(readPanelWidth);
+  const gridRef = useRef(null);
   const [seenCount, setSeenCount] = useState(0);
   // Phone only: the panel is a bottom sheet - 'peek' | 'half' | 'full'.
   const isMobile = useIsSheetLayout();
@@ -220,9 +223,9 @@ export default function PartyPage() {
     }
   };
 
-  // Bare icons on a phone (44 px tap area), outlined buttons from `sm` up.
+  // Bare icons (44 px tap area) on phone / tablet, outlined buttons on desktop.
   const iconBtn =
-    'inline-flex size-11 items-center justify-center text-xs font-medium text-white transition-colors active:text-juow-accent sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-[4px] sm:border sm:border-white/25 sm:bg-white/10 sm:px-3 sm:backdrop-blur-md sm:hover:border-white/50 sm:hover:bg-white/20';
+    'inline-flex size-11 items-center justify-center text-xs font-medium text-white transition-colors active:text-juow-accent lg:h-9 lg:w-auto lg:gap-1.5 lg:rounded-[4px] lg:border lg:border-white/25 lg:bg-white/10 lg:px-3 lg:backdrop-blur-md lg:hover:border-white/50 lg:hover:bg-white/20';
 
   return (
     <div className="relative flex h-[100dvh] flex-col overflow-hidden text-white lg:h-screen">
@@ -233,8 +236,8 @@ export default function PartyPage() {
       {/* ---------------------------------------------------------- top bar */}
       <header data-party-header className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/20 bg-white/[0.08] px-1 shadow-[0_8px_32px_rgba(0,0,0,0.18)] backdrop-blur-2xl sm:h-16 sm:gap-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-1 sm:gap-3">
-          <button type="button" onClick={requestLeave} aria-label="Back to Explore" className="grid size-11 shrink-0 place-items-center text-white/85 transition-colors hover:text-white active:text-juow-accent sm:size-9 sm:rounded-full sm:border sm:border-white/25 sm:bg-white/10 sm:hover:border-white/50 sm:hover:bg-white/20">
-            <ChevronLeft className="size-6 sm:size-5" />
+          <button type="button" onClick={requestLeave} aria-label="Back to Explore" className="grid size-11 shrink-0 place-items-center text-white/85 transition-colors hover:text-white active:text-juow-accent lg:size-9 lg:rounded-full lg:border lg:border-white/25 lg:bg-white/10 lg:hover:border-white/50 lg:hover:bg-white/20">
+            <ChevronLeft className="size-6 lg:size-5" />
           </button>
           <div className="min-w-0">
             <h1 className="truncate font-[family-name:var(--font-anton)] text-base leading-tight tracking-wide sm:text-lg">{roomTitle}</h1>
@@ -253,20 +256,20 @@ export default function PartyPage() {
           )}
           {role === 'guest' && !ended && <SyncChip />}
           <button type="button" onClick={copyLink} className={iconBtn} aria-label="Copy invite link">
-            {copied ? <Check className="size-[1.15rem] sm:size-3.5" /> : <Copy className="size-[1.15rem] sm:size-3.5" />}
-            <span className="hidden sm:inline">{copied ? 'Link copied' : 'Invite link'}</span>
+            {copied ? <Check className="size-[1.15rem] lg:size-3.5" /> : <Copy className="size-[1.15rem] lg:size-3.5" />}
+            <span className="hidden lg:inline">{copied ? 'Link copied' : 'Invite link'}</span>
           </button>
           <button type="button" onClick={() => setShareOpen(true)} className={iconBtn} aria-label="Share room QR code" title="Share / QR code">
-            <QrCode className="size-[1.15rem] sm:size-3.5" /> <span className="hidden sm:inline">QR</span>
+            <QrCode className="size-[1.15rem] lg:size-3.5" /> <span className="hidden lg:inline">QR</span>
           </button>
           <button type="button" onClick={requestLeave} className={iconBtn} aria-label={role === 'host' ? 'End party' : 'Leave party'}>
-            <LogOut className="size-[1.15rem] sm:size-3.5" /> <span className="hidden sm:inline">{role === 'host' ? 'End' : 'Leave'}</span>
+            <LogOut className="size-[1.15rem] lg:size-3.5" /> <span className="hidden lg:inline">{role === 'host' ? 'End' : 'Leave'}</span>
           </button>
         </div>
       </header>
 
       {/* ------------------------------------------------- stage + sidebar */}
-      <div className={cn('relative z-10 grid min-h-0 flex-1 grid-rows-1 lg:transition-[grid-template-columns] lg:duration-300', lyricsFocus && 'z-[150]', panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_26rem]' : 'lg:grid-cols-[minmax(0,1fr)_0rem]')}>
+      <div ref={gridRef} style={{ '--panel-w': `${panelWidth}px` }} className={cn('relative z-10 grid min-h-0 flex-1 grid-rows-1 lg:transition-[grid-template-columns] lg:duration-300', lyricsFocus && 'z-[150]', panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_max(320px,min(var(--panel-w),50vw))]' : 'lg:grid-cols-[minmax(0,1fr)_0rem]')}>
         {/*
           The stage. "Lyrics view" turns THIS element into a full-screen layer (no header, no side
           panel) instead of rendering a second player somewhere else: the player card stays at the
@@ -372,6 +375,7 @@ export default function PartyPage() {
             {tab === 'queue' && <QueuePanel role={role} queue={party?.queue} autoplay={party?.autoplay} />}
             {tab === 'room' && <ListenersPanel members={members} selfName={displayName} role={role} party={party} />}
         </PanelSheet>
+        {!isMobile && panelOpen && !lyricsFocus && <PanelResizer gridRef={gridRef} width={panelWidth} onCommit={setPanelWidth} />}
       </div>
 
       {!panelOpen && (

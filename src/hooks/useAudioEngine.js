@@ -606,6 +606,13 @@ export default function useAudioEngine({
     },
 
     setVolume(volume) {
+      // iOS Safari treats element.volume as read-only: `muted` is the only switch that works there.
+      // It also covers an element that could not be wired into the Web Audio graph.
+      for (const key of ['A', 'B']) {
+        const audio = audioRefs[key].current;
+        if (audio && (directRef.current || !audio._engineGraph)) audio.muted = volume <= 0;
+        else if (audio) audio.muted = false; // graph path: the master gain does it, without a click
+      }
       if (directRef.current) {
         // No gain node here: use the element's own volume (iOS ignores it - the hardware buttons
         // set the level there).

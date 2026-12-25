@@ -60,7 +60,8 @@ export default function PartyYouTube({ song, isHost }) {
       unlock: () => {
         // Inside the join tap: un-mute and start, which is what iOS needs to allow audio.
         const p = playerRef.current;
-        p?.unMute?.();
+        if (usePlayerStore.getState().volume > 0) p?.unMute?.();
+        else p?.mute?.(); // the join tap must not undo a mute
         if (usePlayerStore.getState().isPlaying) command('playVideo');
       },
     };
