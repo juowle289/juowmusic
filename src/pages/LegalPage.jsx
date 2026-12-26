@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import SiteFooter from '@/components/SiteFooter';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 
-const UPDATED = 'December 22, 2026';
+const UPDATED = 'December 26, 2026';
 
 /** Plain-language starter text - have it reviewed (and adjusted to your real
  * practices and local law) before relying on it. */
@@ -25,7 +25,8 @@ const DOCS = {
     title: 'Privacy Policy',
     sections: [
       ['What we collect', 'When you create an account: your email, display name and (if you sign in with Google) profile photo, plus your last sign-in time. While you use the site: songs you like and follow, comments you write, songs you import, the artists and genres you pick when you first sign in, and your listening history (see below). If you join a listening room without signing in, a temporary anonymous ID is created so your name, messages and reactions can work there.'],
-      ['Listening history', 'While you are signed in, each listen is saved as a small event tied to your account: which song, whether it was played, finished or skipped, how long you listened, whether it was an audio file or a YouTube video, where it was started from (your library, a listening room, a recommendation or search) and the time. We use it for your listening statistics and to recommend songs to you. It is not shown to other people. A host skipping a song in a room is not recorded.'],
+      ['Listening history', 'While you are signed in, each listen is saved as a small event tied to your account: which song, whether it was played, finished or skipped, how long you listened, whether it was an audio file or a YouTube video, where it was started from (your library, a listening room, a recommendation or search) and the time. We use it for your listening statistics and to recommend songs to you. The history itself is not shown to other people. A host skipping a song in a room is not recorded.'],
+      ['Shared taste in listening rooms', 'If you are signed in and join a /party room, a summary of your taste (weights for up to 12 artists and 8 genres, never your raw listening history) is shared with that room so it can suggest music for everyone. Anyone with the room link may be able to read it; it is removed when you leave, though it can remain if the app is closed abruptly.'],
       ['How we use it', 'To run your account, show your library, listening statistics and notifications, personalise "You may also like" with an on-site recommendation method (no third-party AI service receives your data), keep comments and rooms working, send a welcome email, and moderate abuse. We do not sell your personal data.'],
       ['Where it is stored', 'Account sign-in and data are handled by Google Firebase (Authentication and Firestore). Images and audio are served from Vercel Blob. Welcome emails are sent through EmailJS. These providers process data on our behalf under their own policies.'],
       ['Other services', 'Videos are played with the official YouTube player, and searching or importing from YouTube uses the YouTube Data API, so YouTube / Google may receive your IP address and set their own cookies; Spotify imports use your Spotify sign-in only for the playlists you choose. Lyrics may be looked up from LRCLIB, and artist information from Genius and Wikipedia, using song or artist names - not your personal data.'],

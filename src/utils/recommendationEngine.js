@@ -116,15 +116,44 @@ export function eventSignal(ev, cfg = DEFAULTS) {
   return 0; // 'listen' chunks and unknown types are not preference signals
 }
 
+const SAME_LISTEN_MS = 3 * 3600000; // a `complete` this long after a `play` belongs to the same listen
+
+/**
+ * The tracker writes TWO events for one listen: `play` at 3 s, then `complete` (85 %) or `skip`.
+ * The outcome replaces the `play` it follows (same user + song): finished = 3 (not 1 + 3 + repeat
+ * bonus), early skip = -1.5 (not -0.5). A skip that carries no signal (outside 3-15 s) leaves the
+ * `play` in place. There is no session id, hence the pairing by order and time window.
+ * Run it once on RAW events (a second pass could absorb an older, unrelated `play`).
+ */
+export function mergeListens(events, cfg = DEFAULTS) {
+  const typeOf = (ev) => ev.eventType ?? ev.type;
+  const sorted = [...(events || [])].sort(
+    (a, b) => toMillis(a.timestamp) - toMillis(b.timestamp) || (typeOf(a) === 'play' ? 0 : 1) - (typeOf(b) === 'play' ? 0 : 1),
+  );
+  const openPlays = new Map(); // "user|song" -> latest unfinished `play`
+  const replaced = new Set();
+  for (const ev of sorted) {
+    const key = `${ev.userId ?? ''}|${songIdOf(ev)}`;
+    if (typeOf(ev) === 'play') {
+      openPlays.set(key, ev);
+      continue;
+    }
+    const play = openPlays.get(key);
+    const isOutcome = typeOf(ev) === 'complete' || (typeOf(ev) === 'skip' && eventSignal(ev, cfg) < 0);
+    if (isOutcome && play && toMillis(ev.timestamp) - toMillis(play.timestamp) <= SAME_LISTEN_MS) replaced.add(play);
+    openPlays.delete(key);
+  }
+  return sorted.filter((ev) => !replaced.has(ev));
+}
+
 /**
  * Events -> Map<songId, score>. Score = sum(signal * decay) + repeat bonus, negatives allowed.
- * `play` followed by `complete` of the same listen would double count; the logger writes ONE
- * terminal event per listen (see BOARD), so no dedup is attempted here.
+ * One listen counts once (see mergeListens).
  */
 export function implicitScores(events, { now = Date.now(), cfg = DEFAULTS } = {}) {
   const scores = new Map();
   const positives = new Map();
-  for (const ev of events || []) {
+  for (const ev of mergeListens(events, cfg)) {
     const id = songIdOf(ev);
     if (!id) continue;
     const signal = eventSignal(ev, cfg);
@@ -142,7 +171,7 @@ export function implicitScores(events, { now = Date.now(), cfg = DEFAULTS } = {}
 /** Number of events that actually carry a preference signal (drives cold-start). */
 export function usableEventCount(events, cfg = DEFAULTS) {
   let n = 0;
-  for (const ev of events || []) if (songIdOf(ev) && eventSignal(ev, cfg) !== 0) n += 1;
+  for (const ev of mergeListens(events, cfg)) if (songIdOf(ev) && eventSignal(ev, cfg) !== 0) n += 1;
   return n;
 }
 
@@ -253,7 +282,7 @@ export function itemCfScores(userScores, itemSimilarity) {
 /** Decayed global popularity: every user's positive signal, decayed, summed per song. */
 export function popularityScores(allEvents, { now = Date.now(), cfg = DEFAULTS } = {}) {
   const out = new Map();
-  for (const ev of allEvents || []) {
+  for (const ev of mergeListens(allEvents, cfg)) {
     const id = songIdOf(ev);
     const signal = eventSignal(ev, cfg);
     if (!id || signal <= 0) continue;

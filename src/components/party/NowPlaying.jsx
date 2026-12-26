@@ -8,6 +8,7 @@ import { handleImageError } from '@/lib/imageFallback';
 import PartyYouTube from '@/components/party/PartyYouTube';
 import { isYouTubeSong } from '@/lib/partySong';
 import { cn } from '@/lib/utils';
+import useNextUp, { NEXT_UP_SECONDS } from '@/hooks/useNextUp';
 
 const fmt = (s) => {
   if (!Number.isFinite(s) || s < 0) return '0:00';
@@ -37,10 +38,43 @@ function TiltCover({ children }) {
       }}
       onPointerLeave={reset}
     >
-      <motion.div className="size-full" style={{ rotateX, rotateY }}>
+      <motion.div className="relative size-full" style={{ rotateX, rotateY }}>
         {children}
       </motion.div>
     </div>
+  );
+}
+
+const EASE = [0.22, 1, 0.36, 1];
+const IN_PLACE = 'translate3d(0px, 0%, 0px) scale(1)';
+
+/** The waiting song during the last seconds. Only transform / opacity animate (opacity alone with reduced motion). */
+function UpNextCard({ song, left, reduce, className }) {
+  return (
+    <AnimatePresence>
+      {song && (
+        <motion.div
+          key={song.slug}
+          className={cn('pointer-events-none absolute z-20 flex items-center gap-2.5 overflow-hidden rounded-[4px] bg-black/80 p-2 text-left', className)}
+          initial={{ opacity: 0, transform: reduce ? IN_PLACE : 'translate3d(0px, 24%, 0px) scale(1)' }}
+          animate={{ opacity: 1, transform: IN_PLACE }}
+          exit={{ opacity: 0, transition: { duration: 0.2 } }}
+          transition={{ duration: 0.4, ease: EASE }}
+        >
+          <img src={song.coverSrc} alt="" onError={handleImageError} className="size-11 shrink-0 rounded-[2px] object-cover" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.6rem] font-bold uppercase tracking-[0.14em] text-juow-accent">Up next</span>
+            <span className="block truncate text-sm font-semibold text-white">{song.songTitle}</span>
+            <span className="block truncate text-xs text-white/65">{song.artistName}</span>
+          </span>
+          <span
+            aria-hidden
+            className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-juow-accent transition-transform duration-300 ease-linear motion-reduce:transition-none"
+            style={{ transform: `scaleX(${left / NEXT_UP_SECONDS})` }}
+          />
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -63,7 +97,7 @@ const ghostBtn = 'grid size-11 place-items-center rounded-full text-white/85 tra
  * YouTube iframe inside it is never torn down (and the video never restarts) when the layout
  * changes - only the classes change.
  */
-export default function NowPlaying({ song, isPlaying, role, compact = false }) {
+export default function NowPlaying({ song, isPlaying, role, compact = false, guestNext = null }) {
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
   const volume = usePlayerStore((s) => s.volume);
@@ -99,6 +133,25 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
   // Time under the finger while the progress bar is being dragged.
   const [seekPreview, setSeekPreview] = useState(null);
 
+  // Last 5 s: preview the song that follows (picture only - /party never crossfades audio).
+  // The host's follower is in its own playlist; a guest only knows the room's queue.
+  const hostNext = usePlayerStore((s) => (s.playlistIndex >= 0 ? s.playlist[s.playlistIndex + 1] : null));
+  const localSlug = usePlayerStore((s) => s.currentSong?.slug);
+  const follower = isHost ? hostNext : guestNext;
+  const upNext = useNextUp({
+    // The clock must belong to the song on stage (a guest's player can lag the room for a moment).
+    enabled: Boolean(song) && localSlug === song?.slug && currentTime > 0 && !(isHost && repeatOne),
+    current: song,
+    next: follower && follower.slug !== song?.slug ? follower : null,
+    currentTime,
+    duration,
+  });
+  // The previewed song grows into the main slot when it becomes the current one.
+  const previewedRef = useRef(null);
+  if (upNext.song) previewedRef.current = upNext.song.slug;
+  const arriving = Boolean(song) && previewedRef.current === song.slug;
+  const coverFrom = upNext.reduce ? IN_PLACE : arriving ? 'translate3d(0px, 34%, 0px) scale(0.3)' : 'translate3d(0px, 0%, 0px) scale(0.96)';
+
   // --- one width for the whole card -------------------------------------------------------
   // The cover's height follows the window height (so the card always fits without scrolling);
   // the card is never narrower than the controls need (18rem).
@@ -126,18 +179,18 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
             </>
           )}
           <TiltCover>
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence initial={false}>
             {song ? (
               <motion.img
                 key={song.slug}
                 src={song.coverSrc}
                 alt={`${song.songTitle} cover`}
                 onError={handleImageError}
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 1.02 }}
-                transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                className={cn('relative z-10 size-full rounded-[4px] object-cover shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] ring-1 ring-white/20 transition-[filter] duration-500', !isPlaying && 'brightness-75')}
+                initial={{ opacity: 0, transform: coverFrom }}
+                animate={{ opacity: 1, transform: IN_PLACE }}
+                exit={{ opacity: 0, transition: { duration: 0.3 } }}
+                transition={{ duration: 0.5, ease: EASE }}
+                className={cn('absolute inset-0 z-10 size-full rounded-[4px] object-cover shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] ring-1 ring-white/20 transition-[filter] duration-500', !isPlaying && 'brightness-75')}
               />
             ) : (
               <div className="grid size-full place-items-center rounded-[4px] border border-dashed border-white/25 text-white/30">
@@ -146,16 +199,19 @@ export default function NowPlaying({ song, isPlaying, role, compact = false }) {
             )}
           </AnimatePresence>
           </TiltCover>
+          <UpNextCard song={upNext.song} left={upNext.left} reduce={upNext.reduce} className="inset-x-2 bottom-2" />
         </div>
       )}
 
       {/* Title */}
-      <div className="mt-3 w-full lg:mt-6">
+      <div className="relative mt-3 w-full lg:mt-6">
+        {/* Never over a YouTube video: there the preview sits on the title instead. */}
+        {isYouTube && <UpNextCard song={upNext.song} left={upNext.left} reduce={upNext.reduce} className="inset-0" />}
         {song ? (
-          <>
+          <motion.div key={song.slug} initial={{ opacity: 0, transform: upNext.reduce ? IN_PLACE : 'translate3d(0px, 12%, 0px) scale(1)' }} animate={{ opacity: 1, transform: IN_PLACE }} transition={{ duration: 0.4, ease: EASE }}>
             <h2 className={cn('font-[family-name:var(--font-anton)] leading-[0.95]', compact ? 'text-2xl lg:text-[clamp(1.4rem,3.4vh,2rem)]' : 'text-2xl sm:text-4xl lg:text-[clamp(1.75rem,4.4vh,3rem)]')}>{song.songTitle}</h2>
             <p className="mt-2 text-base text-white/65">{song.artistName}</p>
-          </>
+          </motion.div>
         ) : (
           <>
             <h2 className="font-[family-name:var(--font-anton)] text-3xl leading-[0.95] text-white/50">Nothing playing yet</h2>

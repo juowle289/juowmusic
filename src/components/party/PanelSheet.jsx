@@ -143,11 +143,9 @@ export default function PanelSheet({ mobile, snap, onSnapChange, panelOpen, keep
         'flex min-h-0 flex-col overflow-hidden',
         mobile
           ? // Near-opaque instead of blurred: blurring a moving sheet stutters on phones.
-            cn(
-              'fixed inset-x-0 z-40 rounded-t-2xl bg-[#141416]/95 will-change-transform',
-              // Soft fade upwards instead of a hard edge; kept tight next to a YouTube player (no overlays on it).
-              keepClear ? 'shadow-[0_-3px_8px_rgba(0,0,0,0.3)]' : 'shadow-[0_-8px_20px_rgba(0,0,0,0.22),0_-28px_56px_rgba(0,0,0,0.38)]',
-            )
+            // The top fades in from the song backdrop: no edge, no corners, no shadow, and nothing drawn
+            // outside the box, so the gap kept below a YouTube player stays untouched.
+            'fixed inset-x-0 z-40 bg-[linear-gradient(to_bottom,rgba(20,20,22,0)_0px,rgba(20,20,22,0.55)_20px,rgba(20,20,22,0.85)_40px,rgba(20,20,22,0.96)_64px)] will-change-transform'
           : cn('border-white/15 bg-white/[0.07] backdrop-blur-2xl lg:border-l', !panelOpen && 'lg:border-l-0'),
       )}
       // Only layout here: transform is set directly on the element (see place), also while dragging.

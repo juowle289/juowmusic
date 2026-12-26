@@ -225,7 +225,7 @@ export default function PartyPage() {
 
   // Bare icons (44 px tap area) on phone / tablet, outlined buttons on desktop.
   const iconBtn =
-    'inline-flex size-11 items-center justify-center text-xs font-medium text-white transition-colors active:text-juow-accent lg:h-9 lg:w-auto lg:gap-1.5 lg:rounded-[4px] lg:border lg:border-white/25 lg:bg-white/10 lg:px-3 lg:backdrop-blur-md lg:hover:border-white/50 lg:hover:bg-white/20';
+    'inline-flex size-11 items-center justify-center text-xs font-medium text-white transition-colors active:text-juow-accent max-lg:border-0! max-lg:bg-transparent! max-lg:shadow-none! lg:h-9 lg:w-auto lg:gap-1.5 lg:rounded-[4px] lg:border lg:border-white/25 lg:bg-white/10 lg:px-3 lg:backdrop-blur-md lg:hover:border-white/50 lg:hover:bg-white/20';
 
   return (
     <div className="relative flex h-[100dvh] flex-col overflow-hidden text-white lg:h-screen">
@@ -234,9 +234,9 @@ export default function PartyPage() {
       <PresenceToasts notices={notices} />
 
       {/* ---------------------------------------------------------- top bar */}
-      <header data-party-header className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/20 bg-white/[0.08] px-1 shadow-[0_8px_32px_rgba(0,0,0,0.18)] backdrop-blur-2xl sm:h-16 sm:gap-3 sm:px-5">
+      <header data-party-header className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-2 px-1 max-lg:border-0! max-lg:bg-transparent! max-lg:shadow-none! sm:h-16 sm:gap-3 sm:px-5 lg:border-b lg:border-white/20 lg:bg-white/[0.08] lg:shadow-[0_8px_32px_rgba(0,0,0,0.18)] lg:backdrop-blur-2xl">
         <div className="flex min-w-0 items-center gap-1 sm:gap-3">
-          <button type="button" onClick={requestLeave} aria-label="Back to Explore" className="grid size-11 shrink-0 place-items-center text-white/85 transition-colors hover:text-white active:text-juow-accent lg:size-9 lg:rounded-full lg:border lg:border-white/25 lg:bg-white/10 lg:hover:border-white/50 lg:hover:bg-white/20">
+          <button type="button" onClick={requestLeave} aria-label="Back to Explore" className="grid size-11 shrink-0 place-items-center text-white/85 transition-colors hover:text-white active:text-juow-accent max-lg:border-0! max-lg:bg-transparent! max-lg:shadow-none! lg:size-9 lg:rounded-full lg:border lg:border-white/25 lg:bg-white/10 lg:hover:border-white/50 lg:hover:bg-white/20">
             <ChevronLeft className="size-6 lg:size-5" />
           </button>
           <div className="min-w-0">
@@ -286,7 +286,7 @@ export default function PartyPage() {
         >
           {lyricsFocus && <Backdrop cover={song?.coverSrc} />}
           <div className={cn('relative z-10 w-full', lyricsFocus && 'mx-auto max-w-sm shrink-0 lg:mx-0 lg:w-auto lg:max-w-none')}>
-            <NowPlaying song={song} isPlaying={isPlaying} role={role} compact={lyricsFocus} />
+            <NowPlaying song={song} isPlaying={isPlaying} role={role} compact={lyricsFocus} guestNext={party?.queue?.[0] ?? null} />
           </div>
           {lyricsFocus && (
             <>
@@ -328,7 +328,7 @@ export default function PartyPage() {
           contentKey={song?.slug}
           bodyClassName={tab === 'lyrics' ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'}
           header={
-          <div className="flex shrink-0 items-stretch border-b border-white/15">
+          <div className="flex shrink-0 items-stretch lg:border-b lg:border-white/15">
           <div className="grid flex-1 grid-cols-4" role="tablist" aria-label="Room sections">
             {TABS.map(([id, label, Icon]) => (
               <button
@@ -339,7 +339,7 @@ export default function PartyPage() {
                 onClick={() => switchTab(id)}
                 className={cn(
                   'relative flex items-center justify-center gap-1.5 py-3 text-[0.62rem] font-semibold uppercase tracking-[0.1em] transition-colors lg:py-3.5',
-                  tab === id ? 'bg-white/10 text-white' : 'text-white/55 hover:bg-white/5 hover:text-white',
+                  tab === id ? 'text-white lg:bg-white/10' : 'text-white/55 hover:text-white lg:hover:bg-white/5',
                 )}
               >
                 <Icon className="size-3.5" /> {label}

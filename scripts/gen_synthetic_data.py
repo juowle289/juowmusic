@@ -31,7 +31,7 @@ ALNUM = np.array(list(string.ascii_letters + string.digits))
 
 EVENT_COLUMNS = [
     "schemaVersion", "eventId", "userId", "trackId", "mediaSource", "contextSource", "roomId",
-    "eventType", "listenedDurationMs", "trackDurationMs", "completionRatio", "timestamp", "meta_byHost",
+    "eventType", "listenedDurationMs", "trackDurationMs", "completionRatio", "timestamp", "meta_byHost", "synthetic",
 ]
 TRACK_COLUMNS = ["trackId", "title", "artistId", "genres", "tags", "language", "mood"]
 
@@ -135,7 +135,14 @@ def main():
                 "completionRatio": round(ratio, 4),
                 "timestamp": int(T0_MS + rel_t),
                 "meta_byHost": bool(in_room and etype == "skip" and rng.random() < 0.3),
+                "synthetic": 1,
             })
+            # Giong tracker that: du 3 s thi ghi `play` truoc, roi moi toi `complete` / `skip` cua cung lan nghe.
+            last = rows[-1]
+            if etype != "play" and last["listenedDurationMs"] >= 3000:
+                rows.append({**last, "eventId": fs_id(rng), "eventType": "play", "listenedDurationMs": 3000,
+                             "completionRatio": round(3000 / dur_ms, 4), "meta_byHost": False,
+                             "timestamp": last["timestamp"] - (last["listenedDurationMs"] - 3000)})
 
     rows.sort(key=lambda x: x["timestamp"])
     args.out_dir.mkdir(parents=True, exist_ok=True)

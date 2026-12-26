@@ -43,6 +43,7 @@ CFG = dict(
     cf_alpha_max=0.6,
 )
 METHODS = ["Hybrid (JuowMusic)", "Content-Based", "Item-Based CF", "Popularity", "Random"]
+SAME_LISTEN_MS = 3 * 3_600_000  # giong SAME_LISTEN_MS o JS
 
 
 # ----------------------------------------------------------------------------- IO
@@ -95,6 +96,24 @@ def load_tracks(path: Path) -> dict[str, dict[str, float]]:
 
 
 # ------------------------------------------------- implicit feedback + time decay
+def merge_listens(events: list[dict]) -> list[dict]:
+    """Giong mergeListens() o JS: `complete` / `skip` co tinh diem THAY THE `play` cua cung lan nghe
+    (cung user + bai): nghe het = 3 (khong phai 1 + 3 + thuong), skip som = -1.5 (khong phai -0.5).
+    Skip khong mang tin hieu (ngoai 3-15 s) thi giu `play`. Chi chay 1 lan tren event tho."""
+    ordered = sorted(events, key=lambda e: (e["ts"], 0 if e["eventType"] == "play" else 1))
+    open_plays, replaced = {}, set()
+    for e in ordered:
+        key = (e["userId"], e["track"])
+        if e["eventType"] == "play":
+            open_plays[key] = e
+            continue
+        play = open_plays.pop(key, None)
+        is_outcome = e["eventType"] == "complete" or (e["eventType"] == "skip" and event_signal(e) < 0)
+        if is_outcome and play is not None and e["ts"] - play["ts"] <= SAME_LISTEN_MS:
+            replaced.add(id(play))
+    return [e for e in ordered if id(e) not in replaced]
+
+
 def event_signal(e) -> float:
     t, listened, ratio = e["eventType"], e["listenedDurationMs"], e["completionRatio"]
     if t == "complete" or (t == "play" and ratio >= CFG["complete_ratio"]):
@@ -258,7 +277,12 @@ def main():
     candidates = sorted(feats)
     cut = int(ev["ts"].quantile(args.split))
     train_df, test_df = ev[ev["ts"] <= cut], ev[ev["ts"] > cut]
-    train, test = train_df.to_dict("records"), test_df.to_dict("records")
+    # gop SAU khi chia de event o test khong anh huong tap train
+    train, test = merge_listens(train_df.to_dict("records")), merge_listens(test_df.to_dict("records"))
+    synthetic = "synthetic" in ev.columns and bool((ev["synthetic"] == 1).any())
+    data_label = "DU LIEU GIA LAP (synthetic)" if synthetic else "du lieu that"
+    print(f"*** {data_label}: {args.events.name} ***")
+    print(f"Da gop {len(train_df) + len(test_df) - len(train) - len(test)} event 'play' vao 'complete'/'skip' cung lan nghe")
     print(f"Cat thoi gian tai {pd.to_datetime(cut, unit='ms', utc=True):%Y-%m-%d %H:%M} UTC | "
           f"train={len(train)} test={len(test)} events | {len(candidates)} bai | {ev['userId'].nunique()} user")
 
@@ -315,7 +339,7 @@ def main():
         return g[order].reindex(METHODS)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    out_tables, md = [], []
+    out_tables, md = [], [f"> **{data_label}** - nguồn `{args.events.name}`\n"]
     for name, sub in (("all", df), ("warm", df[df.segment == "warm"]), ("cold", df[df.segment == "cold"])):
         if sub.empty:
             continue
@@ -323,7 +347,7 @@ def main():
         n_u = sub["user"].nunique()
         print(f"== Nhom user: {name} (n={n_u}) ==")
         print(t.to_string(float_format=lambda x: f"{x:.4f}"), "\n")
-        out_tables.append(t.assign(segment=name, n_users=n_u).reset_index())
+        out_tables.append(t.assign(segment=name, n_users=n_u, data=data_label).reset_index())
         md.append(f"**Nhóm: {name} (n={n_u})**\n\n| Method | " + " | ".join(t.columns) + " |\n|---|" + "---|" * len(t.columns))
         for m, r in t.iterrows():
             best = r == t[r.index].max()
