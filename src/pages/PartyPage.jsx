@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PanelResizer, { readPanelWidth } from '@/components/party/PanelResizer';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Check, ChevronLeft, Copy, ListMusic, Loader2, LogOut, MessageCircle, Mic, PanelRightClose, PanelRightOpen, QrCode, Users } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, Copy, ListMusic, Loader2, LogOut, MessageCircle, Mic, PanelRightClose, PanelRightOpen, QrCode, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { usePartySync } from '@/hooks/usePartySync';
 import usePartyConductor from '@/hooks/usePartyConductor';
@@ -10,6 +10,7 @@ import Backdrop from '@/components/party/Backdrop';
 import ReactionLayer from '@/components/party/ReactionLayer';
 import PresenceToasts from '@/components/party/PresenceToasts';
 import PanelSheet, { useIsSheetLayout } from '@/components/party/PanelSheet';
+import LyricsBackButton from '@/components/party/LyricsBackButton';
 import NowPlaying from '@/components/party/NowPlaying';
 import QueuePanel from '@/components/party/QueuePanel';
 import ChatPanel from '@/components/party/ChatPanel';
@@ -278,7 +279,7 @@ export default function PartyPage() {
         <section
           className={cn(
             // Phone: stays put behind the bottom sheet (the bottom padding is the sheet's peek).
-            'relative flex min-h-0 justify-center overflow-y-auto px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-3 lg:overflow-hidden lg:py-6',
+            'relative flex min-h-0 justify-center overflow-y-auto overflow-x-hidden px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-3 lg:overflow-hidden lg:py-6',
             // A YouTube video sits at the top, leaving the sheet room to open below it.
             isYouTubeSong(song) ? '[align-items:flex-start] lg:[align-items:center]' : '[align-items:safe_center]',
             lyricsFocus && 'fixed inset-0 z-[150] flex-col justify-start gap-8 overflow-y-auto bg-[#0a0a0b] px-5 pb-8 pt-20 [align-items:stretch] lg:flex-row lg:justify-center lg:gap-24 lg:overflow-hidden lg:px-16 lg:py-16 lg:[align-items:center] xl:gap-32',
@@ -286,18 +287,12 @@ export default function PartyPage() {
         >
           {lyricsFocus && <Backdrop cover={song?.coverSrc} />}
           <div className={cn('relative z-10 w-full', lyricsFocus && 'mx-auto max-w-sm shrink-0 lg:mx-0 lg:w-auto lg:max-w-none')}>
-            <NowPlaying song={song} isPlaying={isPlaying} role={role} compact={lyricsFocus} guestNext={party?.queue?.[0] ?? null} />
+            <NowPlaying song={song} isPlaying={isPlaying} role={role} compact={lyricsFocus} />
           </div>
           {lyricsFocus && (
             <>
               <LyricsView slug={song?.slug} lyrics={lyrics} variant="stage" canSeek={role === 'host'} className="relative z-10 h-[26rem] w-full lg:h-full lg:max-w-3xl lg:flex-1" />
-              <button
-                type="button"
-                onClick={() => setLyricsFocus(false)}
-                className="absolute left-4 top-4 z-20 inline-flex h-10 items-center gap-2 rounded-full border border-white/25 bg-black/40 pl-3 pr-4 text-xs font-semibold uppercase tracking-wider text-white/90 backdrop-blur-md transition-colors hover:border-juow-accent hover:text-juow-accent lg:left-8 lg:top-8"
-              >
-                <ArrowLeft className="size-4" /> Back to room
-              </button>
+              <LyricsBackButton onClick={() => setLyricsFocus(false)} />
             </>
           )}
 
