@@ -6,6 +6,7 @@ import { BarChart3, Download, Eye, Loader2, MessageSquare, Music4, Radio, Users 
 import { db } from '@/firebase';
 import { readAdminIndex, toMillis } from '@/lib/adminData';
 import { downloadFile } from '@/lib/adminImport';
+import { getPartyStatus } from '@/lib/partyStatus';
 import Select from '@/components/admin/Select';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 import { useTheme } from '@/components/ThemeProvider';
@@ -121,7 +122,7 @@ export default function AdminReports() {
     const totalViews = songs.reduce((n, s) => n + (s.views || 0), 0);
     const commentTimes = inRange(data.comments);
     const partyTimes = inRange(data.parties);
-    const liveParties = (data.parties ?? []).filter((p) => !p.ended && Date.now() - (toMillis(p.updatedAt) ?? 0) < 30 * 60_000).length;
+    const liveParties = (data.parties ?? []).filter((p) => getPartyStatus(p) === 'live').length;
     const topSongs = [...published].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 8).map((s) => ({ name: s.songTitle || s.id, value: s.views || 0 }));
     const songsPerArtist = tally(published, (s) => s.artistName).slice(0, 8);
     const topCommented = tally((data.comments ?? []).filter((c) => (toMillis(c.createdAt) ?? 0) >= since), (c) => c.songSlug).slice(0, 8);

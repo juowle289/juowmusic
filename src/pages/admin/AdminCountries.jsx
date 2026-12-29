@@ -8,6 +8,11 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import Field from '@/components/admin/Field';
 import FileUploadField from '@/components/admin/FileUploadField';
+import DataTable from '@/components/admin/DataTable';
+import Pagination from '@/components/admin/Pagination';
+import BulkBar from '@/components/admin/BulkBar';
+import Toolbar, { FilterSelect } from '@/components/admin/Toolbar';
+import useRowSelection from '@/components/admin/useRowSelection';
 import { cn } from '@/lib/utils';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 
@@ -34,6 +39,12 @@ export default function AdminCountries() {
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [q, setQ] = useState('');
+  const [source, setSource] = useState('all');
+  const [dir, setDir] = useState('asc');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   function load() {
     countriesAdmin
@@ -121,8 +132,81 @@ export default function AdminCountries() {
     }
   }
 
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return [...BUILTIN_COUNTRIES.map((c) => ({ ...c, builtin: true })), ...(items ?? [])]
+      .filter((c) => {
+        if (source === 'custom' && c.builtin) return false;
+        if (source === 'builtin' && !c.builtin) return false;
+        return !needle || String(c.name ?? '').toLowerCase().includes(needle);
+      })
+      .sort((a, b) => (dir === 'asc' ? 1 : -1) * String(a.name).localeCompare(String(b.name)));
+  }, [items, q, source, dir]);
+  useEffect(() => setPage(1), [q, source, dir, pageSize]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const current = Math.min(page, pageCount);
+  const pageRows = filtered.slice((current - 1) * pageSize, current * pageSize);
+  const selection = useRowSelection({ rows: filtered, pageRows, getId: (c) => c.id, isSelectable: (c) => !c.builtin, resetKey: `${q}|${source}` });
+
+  async function removeSelected() {
+    const ids = selection.selected;
+    if (!window.confirm(`Delete ${ids.length} ${ids.length === 1 ? 'country' : 'countries'}? Artists already using them keep their saved country and flag.`)) return;
+    setError('');
+    setBulkBusy(true);
+    const results = await Promise.allSettled(ids.map((id) => countriesAdmin.remove(id)));
+    const done = ids.filter((_, i) => results[i].status === 'fulfilled');
+    setItems((prev) => prev.filter((x) => !done.includes(x.id)));
+    if (done.length < ids.length) setError(`Could not delete ${ids.length - done.length} of ${ids.length}.`);
+    selection.setSelected([]);
+    setBulkBusy(false);
+  }
+
+  const columns = [
+    {
+      id: 'name',
+      label: 'Country',
+      sortable: true,
+      cell: (c) => (
+        <div className="flex items-center gap-3">
+          <Flag src={c.flag} />
+          <span className="font-medium text-foreground">{c.name}</span>
+        </div>
+      ),
+    },
+    {
+      id: 'source',
+      label: 'Source',
+      cell: (c) =>
+        c.builtin ? (
+          <span className="rounded-[2px] bg-juow-accent/15 px-2 py-0.5 text-[11px] font-medium text-[#8a6d00] dark:text-juow-accent">Built-in</span>
+        ) : (
+          <span className="rounded-[2px] bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Custom</span>
+        ),
+    },
+    {
+      id: 'actions',
+      label: '',
+      align: 'right',
+      cell: (c) =>
+        c.builtin ? (
+          <span className="inline-block p-1.5 text-muted-foreground/60" title="Built-in country" aria-label="Read-only">
+            <Lock className="size-4" />
+          </span>
+        ) : (
+          <div className="flex items-center justify-end">
+            <button type="button" onClick={() => startEdit(c)} className="rounded-[3px] p-1.5 text-muted-foreground transition-colors hover:text-[#8a6d00] dark:hover:text-juow-accent" aria-label="Edit">
+              <Pencil className="size-4" />
+            </button>
+            <button type="button" onClick={() => remove(c)} disabled={busyId === c.id} className="rounded-[3px] p-1.5 text-muted-foreground transition-colors hover:text-destructive disabled:opacity-40" aria-label="Delete">
+              <Trash2 className="size-4" />
+            </button>
+          </div>
+        ),
+    },
+  ];
+
   return (
-    <div className="max-w-2xl">
+    <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-[family-name:var(--font-anton)] text-2xl font-bold text-foreground">Countries</h1>
@@ -148,7 +232,7 @@ export default function AdminCountries() {
       )}
 
       {editing && (
-        <form onSubmit={save} className="mb-6 space-y-4 rounded-lg border border-border bg-muted/20 p-4">
+        <form onSubmit={save} className="mb-6 max-w-2xl space-y-4 rounded-lg border border-border bg-muted/20 p-4">
           <p className="text-sm font-medium text-foreground">{editing === 'new' ? 'New country' : `Edit ${form.name || 'country'}`}</p>
           <Field label="Country name *">
             <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Japan" />
@@ -169,45 +253,28 @@ export default function AdminCountries() {
 
       {!editing && error && <p className="mb-4 text-sm text-destructive">{error}</p>}
 
-      <ul className="divide-y divide-border rounded-lg border border-border bg-muted/20">
-        {BUILTIN_COUNTRIES.map((c) => (
-          <li key={c.id} className="flex items-center gap-3 px-4 py-3 ring-1 ring-inset ring-juow-accent">
-            <Flag src={c.flag} />
-            <span className="flex-1 text-sm font-medium text-foreground">{c.name}</span>
-            <span className="rounded-[2px] bg-juow-accent/15 px-2 py-0.5 text-[11px] font-medium text-[#8a6d00] dark:text-juow-accent">Built-in</span>
-            <span className="p-2 text-muted-foreground/60" title="Built-in country" aria-label="Read-only">
-              <Lock className="size-4" />
-            </span>
-          </li>
-        ))}
-        {items === null ? (
-          <li className="px-4 py-3 text-sm text-muted-foreground">Loading…</li>
-        ) : (
-          items.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 px-4 py-3">
-              <Flag src={c.flag} />
-              <span className="flex-1 text-sm font-medium text-foreground">{c.name}</span>
-              <button
-                type="button"
-                onClick={() => startEdit(c)}
-                className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-[#8a6d00] dark:hover:text-juow-accent"
-                aria-label="Edit"
-              >
-                <Pencil className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => remove(c)}
-                disabled={busyId === c.id}
-                className="rounded-[2px] p-2 text-muted-foreground transition-colors hover:text-destructive disabled:opacity-40"
-                aria-label="Delete"
-              >
-                <Trash2 className="size-4" />
-              </button>
-            </li>
-          ))
-        )}
-      </ul>
+      <Toolbar query={q} onQuery={setQ} placeholder="Country name" canClear={q !== '' || source !== 'all'} onClear={() => { setQ(''); setSource('all'); }}>
+        <FilterSelect label="Source" value={source} onChange={setSource} options={[['all', 'All'], ['custom', 'Custom'], ['builtin', 'Built-in']]} />
+      </Toolbar>
+
+      {items === null ? (
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      ) : (
+        <>
+          <DataTable
+            columns={columns}
+            rows={pageRows}
+            rowKey={(c) => c.id}
+            sort={{ key: 'name', dir }}
+            onSort={() => setDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+            {...selection.tableProps}
+            rowClassName={(c) => (c.builtin ? 'shadow-[inset_0_0_0_1px_var(--color-juow-accent)]' : '')}
+            empty="No countries match these filters."
+          />
+          <Pagination page={current} pageCount={pageCount} onChange={setPage} pageSize={pageSize} total={filtered.length} onPageSize={setPageSize} />
+        </>
+      )}
+      <BulkBar {...selection.barProps} busy={bulkBusy} onDelete={removeSelected} />
     </div>
   );
 }

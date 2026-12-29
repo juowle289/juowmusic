@@ -71,6 +71,15 @@ export default function usePartyExtras(partyId, displayName, role) {
     let uid = null;
     let first = true;
     setMembersReady(false);
+    let leave = null; // set once we know who we are
+    let rejoin = null;
+    // Closing the tab / leaving the site never runs the effect cleanup. `pagehide` also fires on
+    // iOS Safari (beforeunload often does not). Best-effort: the write may not get out in time.
+    const onPageHide = () => leave?.();
+    // Restored from the back/forward cache: we are still in the room.
+    const onPageShow = (e) => e.persisted && rejoin?.();
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
 
     (async () => {
       const user = await ensureFirebaseUser();
@@ -86,6 +95,16 @@ export default function usePartyExtras(partyId, displayName, role) {
       };
       const joined = beat();
       timer = setInterval(beat, PRESENCE_MS);
+      leave = () => {
+        clearInterval(timer);
+        deleteDoc(ref).catch(() => {});
+      };
+      rejoin = () => {
+        clearInterval(timer);
+        first = true;
+        beat();
+        timer = setInterval(beat, PRESENCE_MS);
+      };
 
       // "Gu phòng": signed-in members add a taste summary (artist/genre weights only) to their own doc.
       // A separate write on purpose: if it is refused (old rules), presence keeps working.
@@ -131,6 +150,8 @@ export default function usePartyExtras(partyId, displayName, role) {
 
     return () => {
       cancelled = true;
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
       clearInterval(timer);
       clearInterval(sweep);
       unsub();

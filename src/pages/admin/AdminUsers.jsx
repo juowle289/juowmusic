@@ -4,6 +4,8 @@ import { useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import DataTable from '@/components/admin/DataTable';
 import Pagination from '@/components/admin/Pagination';
+import BulkBar from '@/components/admin/BulkBar';
+import useRowSelection from '@/components/admin/useRowSelection';
 import Toolbar, { FilterSelect } from '@/components/admin/Toolbar';
 import {
   listUsers,
@@ -84,6 +86,27 @@ export default function AdminUsers() {
   useEffect(() => setPage(1), [q, role, sort, pageSize, users]);
   const pageCount = Math.max(1, Math.ceil(visibleUsers.length / pageSize));
   const pageRows = visibleUsers.slice((page - 1) * pageSize, page * pageSize);
+
+  // Bulk disable / re-enable only (granting admin stays one-at-a-time on purpose). Never yourself.
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const selection = useRowSelection({ rows: visibleUsers, pageRows, getId: (u) => u.uid, isSelectable: (u) => u.uid !== me?.uid, resetKey: `${q}|${role}` });
+
+  async function setDisabledBulk(disabled) {
+    const ids = (users ?? []).filter((u) => selection.selected.includes(u.uid) && Boolean(u.disabled) !== disabled).map((u) => u.uid);
+    if (ids.length === 0) {
+      setError(`The selected accounts are already ${disabled ? 'disabled' : 'enabled'}.`);
+      return;
+    }
+    if (!window.confirm(`${disabled ? 'Disable' : 'Re-enable'} sign-in for ${ids.length} account${ids.length === 1 ? '' : 's'}?`)) return;
+    setError('');
+    setBulkBusy(true);
+    const results = await Promise.allSettled(ids.map((uid) => setUserDisabled(uid, disabled)));
+    const done = ids.filter((_, i) => results[i].status === 'fulfilled');
+    setUsers((prev) => prev.map((x) => (done.includes(x.uid) ? { ...x, disabled } : x)));
+    if (done.length < ids.length) setError(`Could not change ${ids.length - done.length} of ${ids.length} accounts.`);
+    selection.setSelected([]);
+    setBulkBusy(false);
+  }
 
   async function loadMore() {
     if (!nextPageToken) return;
@@ -243,10 +266,21 @@ export default function AdminUsers() {
             rows={pageRows}
             rowKey={(u) => u.uid}
             sort={sort}
+            {...(fallbackReason ? {} : selection.tableProps)}
             onSort={(key) => setSort((s0) => (s0.key === key ? { key, dir: s0.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'name' ? 'asc' : 'desc' }))}
             empty={users.length === 0 ? 'No accounts yet.' : 'No accounts match these filters.'}
           />
           <Pagination page={page} pageCount={pageCount} onChange={setPage} pageSize={pageSize} total={visibleUsers.length} onPageSize={setPageSize} />
+          {!fallbackReason && (
+            <BulkBar
+              {...selection.barProps}
+              busy={bulkBusy}
+              actions={[
+                { label: 'Disable', icon: ShieldBan, onClick: () => setDisabledBulk(true), destructive: true },
+                { label: 'Re-enable', icon: ShieldCheck, onClick: () => setDisabledBulk(false) },
+              ]}
+            />
+          )}
 
           {nextPageToken && (
             <button
