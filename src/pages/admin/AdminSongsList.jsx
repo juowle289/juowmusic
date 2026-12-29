@@ -125,8 +125,9 @@ export default function AdminSongsList() {
     setBulkBusy(true);
     try {
       if (action === 'delete') {
-        await songsAdmin.bulkRemove(selected);
+        const { warning } = await songsAdmin.bulkRemove(selected);
         setSongs((prev) => prev.filter((x) => !selected.includes(x.id)));
+        if (warning) setError(warning);
       } else {
         const next = action === 'publish' ? 'published' : 'draft';
         await songsAdmin.bulkSetStatus(selected, next);
@@ -145,8 +146,9 @@ export default function AdminSongsList() {
     setError('');
     setBusyId(s.id);
     try {
-      await songsAdmin.remove(s.id);
+      const { warning } = await songsAdmin.remove(s.id);
       setSongs((prev) => prev.filter((x) => x.id !== s.id));
+      if (warning) setError(warning);
     } catch (err) {
       setError(err.message || 'Could not delete this song.');
     } finally {

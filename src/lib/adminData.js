@@ -340,6 +340,8 @@ export function makeAdminCollection(name) {
       await deleteDoc(ref);
       logAuditEvent('delete', name, id, existing.exists() ? labelFor(existing.data()) : null);
       refreshPublicCaches();
+      // A song's audio goes with it, but only once the doc is gone and no other song uses the file.
+      return { warning: name === 'songs' ? await deleteReplacedAudio(existing.data()?.audioSrc) : '' };
     },
 
     /** Sets `status` ('published' | 'draft') on many docs at once - one batched
@@ -356,6 +358,17 @@ export function makeAdminCollection(name) {
 
     /** Deletes many docs at once (batched, one audit entry, one index rebuild). */
     async bulkRemove(ids) {
+      // Read the audio URLs while the docs still exist.
+      const audioUrls = new Set();
+      if (name === 'songs') {
+        for (let i = 0; i < ids.length; i += 100) {
+          const snaps = await Promise.all(ids.slice(i, i + 100).map((id) => getDoc(doc(db, name, id))));
+          snaps.forEach((snap) => {
+            const url = snap.data()?.audioSrc;
+            if (url) audioUrls.add(url);
+          });
+        }
+      }
       for (let i = 0; i < ids.length; i += 400) {
         const batch = writeBatch(db);
         ids.slice(i, i + 400).forEach((id) => batch.delete(doc(db, name, id)));
@@ -363,6 +376,9 @@ export function makeAdminCollection(name) {
       }
       logAuditEvent('delete', name, '(bulk)', `${ids.length} ${name}`);
       refreshPublicCaches();
+      let warning = '';
+      for (const url of audioUrls) warning = (await deleteReplacedAudio(url)) || warning;
+      return { warning };
     },
 
     /** Clones a song/artist as a new DRAFT with a free "-copy" slug (views
@@ -439,8 +455,8 @@ export const artistsAdmin = {
   },
 };
 
-/** Removes a song's previous audio from Vercel Blob. Call ONLY after the song doc was saved with a
- * different (or empty) audioSrc. A file another song still points to ("Duplicate" copies the URL) is
+/** Removes a song's previous audio from Vercel Blob. Call ONLY after the song doc was deleted, or
+ * saved with a different (or empty) audioSrc. A file another song still points to ("Duplicate" copies the URL) is
  * kept. Never throws: resolves to '' or a soft warning for the form. */
 export async function deleteReplacedAudio(url) {
   if (!url || !/^https:\/\/[^/]+\.public\.blob\.vercel-storage\.com\//i.test(url)) return '';

@@ -18,13 +18,29 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import emailjs from '@emailjs/browser';
-import { doc, deleteDoc } from 'firebase/firestore';
-import { auth, db } from '@/firebase';
+import { auth } from '@/firebase';
+import { usePlayerStore } from '@/stores/usePlayerStore';
 import { syncUserProfile } from '@/lib/userProfileSync';
 import { getFriendlyAuthError } from '@/utils/authErrors';
 import { EMAILJS_PUBLIC_KEY, EMAILJS_SERVICE_ID, EMAILJS_WELCOME_TEMPLATE_ID } from '@/config/emailjs';
 
 const AuthContext = createContext(undefined);
+
+/** Asks api/delete-account.js to erase the account's data. Throws unless the server confirms, so the
+ * Auth user is never removed while its data is left behind. */
+async function eraseAccountData(firebaseUser) {
+  const token = await firebaseUser.getIdToken(true); // fresh auth_time from the re-authentication
+  let res;
+  try {
+    res = await fetch('/api/delete-account', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+  } catch {
+    throw new Error('Could not reach the server, so your account was not deleted. Check your connection and try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) {
+    throw new Error(`Your account was not deleted (some data may remain). ${data.error || `Server error ${res.status}.`} Please try again.`);
+  }
+}
 
 /**
  * Wraps the Firebase `User` object in a plain, React-friendly snapshot.
@@ -197,9 +213,10 @@ export function AuthProvider({ children }) {
 
   /**
    * Permanently deletes the signed-in account: re-authenticates first (the
-   * password for email accounts, a Google popup for Google accounts), removes
-   * the profile mirror / follows / likes stored on users/{uid}, then the
-   * Firebase Auth user itself. Comments already posted are left in place.
+   * password for email accounts, a Google popup for Google accounts), has the
+   * server erase the account's data (history, imports, collections, activity,
+   * profile, room presence), then deletes the Firebase Auth user itself.
+   * Comments already posted are left in place.
    */
   async function deleteAccount(password) {
     const current = auth.currentUser;
@@ -210,7 +227,8 @@ export function AuthProvider({ children }) {
       } else {
         await reauthenticateWithPopup(current, new GoogleAuthProvider());
       }
-      await deleteDoc(doc(db, 'users', current.uid)).catch(() => {});
+      usePlayerStore.getState().setPlaying(false); // no new history while it is being erased
+      await eraseAccountData(current);
       await deleteUser(current);
       setUser(null);
     } catch (error) {

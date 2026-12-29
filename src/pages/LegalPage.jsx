@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import SiteFooter from '@/components/SiteFooter';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 
-const UPDATED = 'December 26, 2026';
+const UPDATED = 'December 29, 2026';
 
 /** Plain-language starter text - have it reviewed (and adjusted to your real
  * practices and local law) before relying on it. */
@@ -31,7 +31,7 @@ const DOCS = {
       ['Where it is stored', 'Account sign-in and data are handled by Google Firebase (Authentication and Firestore). Images and audio are served from Vercel Blob. Welcome emails are sent through EmailJS. These providers process data on our behalf under their own policies.'],
       ['Other services', 'Videos are played with the official YouTube player, and searching or importing from YouTube uses the YouTube Data API, so YouTube / Google may receive your IP address and set their own cookies; Spotify imports use your Spotify sign-in only for the playlists you choose. Lyrics may be looked up from LRCLIB, and artist information from Genius and Wikipedia, using song or artist names - not your personal data.'],
       ['Local storage', 'Your browser stores small items such as your theme, last played song, cached library and whether you have already seen the first-visit questions, so the site feels fast. See the Cookie Policy.'],
-      ['Your choices', 'You can edit your name, email and password in Settings, and delete your account (and its stored profile, picks, follows and likes) from Settings at any time. Listening-history events are append-only and are not removed by that button: contact us and we will erase the ones tied to your account, and the same goes for your imported songs and collections. For anything else, contact us and we will help.'],
+      ['Your choices', 'You can edit your name, email and password in Settings, and delete your account there at any time. Deleting it automatically erases your listening history, your profile and everything stored under it (including your taste picks, follows, likes, imported songs, collections and activity log), your member entry and taste summary in listening rooms, and any admin access. Some things are kept: comments you posted, chat messages, listening rooms you hosted, reports and the admin audit log, which may still show your name. If you want any of these removed, contact us and we will help.'],
       ['Children', 'The site is not directed at children under 13, and we do not knowingly collect their data.'],
     ],
   },
