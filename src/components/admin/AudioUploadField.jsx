@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Music4, Play, Square, Upload, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { MAX_AUDIO_BYTES, uploadAdminFile } from '@/lib/blobUpload';
-import { slugify } from '@/lib/slug';
+import { MAX_AUDIO_BYTES, pendingBlobName, pendingToFile, uploadAdminFile } from '@/lib/blobUpload';
 import { cn } from '@/lib/utils';
 
 // Extension -> MIME type sent to Blob. The browser's own `file.type` is not used: it differs per
@@ -19,13 +18,8 @@ const AUDIO_TYPES = {
 };
 const EXTENSIONS = Object.keys(AUDIO_TYPES);
 const ACCEPT = `${EXTENSIONS.map((e) => `.${e}`).join(',')},audio/*`;
-const AUDIO_SUFFIX = new RegExp(`\\.(${EXTENSIONS.join('|')})$`, 'i');
 
 const extensionOf = (name) => /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? '';
-
-/** What the admin typed -> a URL-safe blob name that always ends in the file's REAL extension
- * (put back if it was deleted, or replaced if another audio extension was typed). */
-const blobName = (typed, ext) => `${slugify(typed.trim().replace(AUDIO_SUFFIX, '')) || 'audio'}.${ext}`;
 
 const formatSize = (bytes) =>
   bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
@@ -64,24 +58,29 @@ function LazyPreview({ src }) {
 
 /**
  * The song's audio: paste a link, or drop / pick a file. A picked file is only STAGED - checked,
- * renamed and optionally listened to locally - and goes to Vercel Blob when "Upload" is pressed.
+ * renamed and optionally listened to locally. With `pending` + `onPendingChange` the FORM owns that
+ * file and uploads it when it is saved (nothing reaches Blob before that); without them it goes to
+ * Vercel Blob when "Upload" is pressed.
  * A linked file is never loaded until "Nghe thử" is pressed, so editing a song costs no Blob data
  * transfer. `onChange` receives the URL to store in `audioSrc`, as before.
  */
-export default function AudioUploadField({ label, value, onChange, folder }) {
+export default function AudioUploadField({ label, value, onChange, folder, pending, onPendingChange, disabled }) {
   const inputRef = useRef(null);
-  const [staged, setStaged] = useState(null); // { file, ext, localUrl }
-  const [name, setName] = useState('');
+  const deferred = Boolean(onPendingChange);
+  const [localStaged, setLocalStaged] = useState(null);
+  const staged = deferred ? pending : localStaged; // { file, ext, type, name, localUrl }
+  const setStaged = deferred ? onPendingChange : setLocalStaged;
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
 
   // The local preview URL lives exactly as long as the staged file.
+  const localUrl = staged?.localUrl;
   useEffect(() => {
-    if (!staged) return undefined;
-    return () => URL.revokeObjectURL(staged.localUrl);
-  }, [staged]);
+    if (!localUrl) return undefined;
+    return () => URL.revokeObjectURL(localUrl);
+  }, [localUrl]);
 
   // A file dropped just outside the zone would make the browser leave the form to open it.
   useEffect(() => {
@@ -98,7 +97,7 @@ export default function AudioUploadField({ label, value, onChange, folder }) {
 
   function stage(file) {
     if (inputRef.current) inputRef.current.value = ''; // the same file can be picked again
-    if (!file || uploading) return;
+    if (!file || uploading || disabled) return;
     const ext = extensionOf(file.name);
     if (!AUDIO_TYPES[ext]) {
       setError(`Please choose an audio file (${EXTENSIONS.join(', ')}).`);
@@ -113,18 +112,16 @@ export default function AudioUploadField({ label, value, onChange, folder }) {
       return;
     }
     setError('');
-    setStaged({ file, ext, localUrl: URL.createObjectURL(file) });
-    setName(file.name);
+    setStaged({ file, ext, type: AUDIO_TYPES[ext], name: file.name, localUrl: URL.createObjectURL(file) });
   }
 
   async function upload() {
-    if (!staged || uploading) return;
+    if (deferred || !staged || uploading) return;
     setError('');
     setUploading(true);
     setProgress(0);
     try {
-      const renamed = new File([staged.file], blobName(name, staged.ext), { type: AUDIO_TYPES[staged.ext] });
-      onChange(await uploadAdminFile(renamed, folder, setProgress));
+      onChange(await uploadAdminFile(pendingToFile(staged), folder, setProgress));
       setStaged(null);
     } catch (err) {
       setError(err.message || 'Upload failed');
@@ -198,14 +195,14 @@ export default function AudioUploadField({ label, value, onChange, folder }) {
       {staged && (
         <div className="space-y-3 rounded-[2px] border border-juow-accent/50 bg-juow-accent/5 p-3">
           <p className="truncate text-sm text-foreground">
-            <span className="font-medium">Ready to upload:</span> {staged.file.name} · {formatSize(staged.file.size)}
+            <span className="font-medium">{deferred ? `Pending: ${folder}/${pendingBlobName(staged)}` : `Ready to upload: ${staged.file.name}`}</span> · {formatSize(staged.file.size)}
           </p>
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-muted-foreground">File name</span>
             <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={uploading}
+              value={staged.name}
+              onChange={(e) => setStaged({ ...staged, name: e.target.value })}
+              disabled={uploading || disabled}
               // Enter must upload, not submit (save) the whole song form.
               onKeyDown={(e) => {
                 if (e.key !== 'Enter') return;
@@ -214,16 +211,18 @@ export default function AudioUploadField({ label, value, onChange, folder }) {
               }}
             />
             <span className="mt-1 block break-all text-xs text-muted-foreground">
-              Saved as {folder}/{blobName(name, staged.ext)} (a name already on Blob is refused - rename it here).
+              Saved as {folder}/{pendingBlobName(staged)} (a name already on Blob is refused - rename it here).
             </span>
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" onClick={upload} disabled={uploading} className="gap-1.5 bg-juow-accent text-black hover:bg-juow-accent/85">
-              {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
-              {uploading ? `Uploading ${Math.round(progress)}%` : 'Upload'}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setStaged(null)} disabled={uploading}>
-              Cancel
+            {!deferred && (
+              <Button type="button" size="sm" onClick={upload} disabled={uploading} className="gap-1.5 bg-juow-accent text-black hover:bg-juow-accent/85">
+                {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+                {uploading ? `Uploading ${Math.round(progress)}%` : 'Upload'}
+              </Button>
+            )}
+            <Button type="button" size="sm" variant="ghost" onClick={() => setStaged(null)} disabled={uploading || disabled}>
+              {deferred ? 'Remove' : 'Cancel'}
             </Button>
             <LazyPreview key={staged.localUrl} src={staged.localUrl} />
           </div>
@@ -232,7 +231,11 @@ export default function AudioUploadField({ label, value, onChange, folder }) {
               <div className="h-full rounded-full bg-juow-accent transition-all" style={{ width: `${progress}%` }} />
             </div>
           )}
-          {!uploading && <p className="text-xs text-muted-foreground">Not uploaded yet: saving the song now keeps the current link.</p>}
+          {!uploading && (
+            <p className="text-xs text-muted-foreground">
+              {deferred ? 'Not on Blob yet - it is uploaded when you press Save and replaces the link above.' : 'Not uploaded yet: saving now keeps the current link.'}
+            </p>
+          )}
         </div>
       )}
 

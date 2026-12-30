@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Select from '@/components/admin/Select';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, ExternalLink, Eye, Loader2, Save, Timer, Undo2 } from 'lucide-react';
-import { artistsAdmin, deleteReplacedAudio, pruneRows, songsAdmin, toMillis } from '@/lib/adminData';
+import { artistsAdmin, deleteReplacedAudio, deleteUnusedSongFile, pruneRows, songsAdmin, toMillis } from '@/lib/adminData';
 import { slugify, validateOptionalUrl, validateSlug } from '@/lib/slug';
 import { lyricStats } from '@/lib/lyricText';
 import { Input } from '@/components/ui/input';
@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import Field from '@/components/admin/Field';
 import FileUploadField from '@/components/admin/FileUploadField';
-import { AUDIO_FOLDER } from '@/lib/blobUpload';
+import { AUDIO_FOLDER, pendingToFile, uploadAdminFile } from '@/lib/blobUpload';
 import QaListField from '@/components/admin/QaListField';
 import GenreSelect from '@/components/admin/GenreSelect';
 import { SongAutofill } from '@/components/admin/MetadataAutofill';
@@ -37,6 +37,7 @@ const EMPTY = {
 
 const TABS = ['Details', 'Lyrics', 'Q&A', 'Media'];
 const CACHE_KEY = 'admin_song_form_draft';
+const COVER_FOLDER = 'songs/covers';
 
 /** Same section/line split the public page uses, rendered as plain React
  * (no HTML injection) so the admin can eyeball the result while typing. */
@@ -93,6 +94,11 @@ function SongFormInner({ id }) {
   const [showPreview, setShowPreview] = useState(false);
   const [artistOptions, setArtistOptions] = useState([]);
   const [restoredDraft, setRestoredDraft] = useState(false);
+  // Files picked but not yet on Blob: they are uploaded by Save, never before.
+  const [pendingCover, setPendingCover] = useState(null);
+  const [pendingAudio, setPendingAudio] = useState(null);
+  const [uploadStatus, setUploadStatus] = useState('');
+  const savingRef = useRef(false); // Ctrl+S bypasses the disabled button
 
   const snapshotRef = useRef(JSON.stringify(EMPTY));
   const baseUpdatedAtRef = useRef(null);
@@ -144,8 +150,9 @@ function SongFormInner({ id }) {
       .catch(() => setArtistOptions([]));
   }, []);
 
-  const dirty = JSON.stringify(form) !== snapshotRef.current;
-  useUnsavedChanges(dirty && !saving);
+  const formDirty = JSON.stringify(form) !== snapshotRef.current;
+  const dirty = formDirty || Boolean(pendingCover || pendingAudio);
+  useUnsavedChanges(dirty);
 
   // Autosave the new-song draft locally so a refresh/crash doesn't lose it.
   useEffect(() => {
@@ -153,11 +160,11 @@ function SongFormInner({ id }) {
     try {
       // Written only while dirty; it's removed on a successful create or an
       // explicit "Discard draft" (never on mount, which would race the restore).
-      if (dirty) localStorage.setItem(CACHE_KEY, JSON.stringify({ form, slug }));
+      if (formDirty) localStorage.setItem(CACHE_KEY, JSON.stringify({ form, slug }));
     } catch {
       // localStorage unavailable - the draft just isn't persisted.
     }
-  }, [form, slug, dirty, isNew]);
+  }, [form, slug, formDirty, isNew]);
 
   // Ctrl/Cmd+S saves.
   useEffect(() => {
@@ -189,6 +196,8 @@ function SongFormInner({ id }) {
       // ignore
     }
     setForm(EMPTY);
+    setPendingCover(null);
+    setPendingAudio(null);
     setSlug('');
     snapshotRef.current = JSON.stringify(EMPTY);
     setRestoredDraft(false);
@@ -212,32 +221,82 @@ function SongFormInner({ id }) {
       const slugError = validateSlug(finalSlug, 'song');
       if (slugError) list.push(slugError);
     }
-    const coverError = validateOptionalUrl(form.coverSrc.trim(), 'Cover art');
+    // A pending file replaces the link on save, so the typed link doesn't matter then.
+    const coverError = !pendingCover && validateOptionalUrl(form.coverSrc.trim(), 'Cover art');
     if (coverError) list.push(coverError);
-    const audioError = validateOptionalUrl(form.audioSrc.trim(), 'Audio file');
+    const audioError = !pendingAudio && validateOptionalUrl(form.audioSrc.trim(), 'Audio file');
     if (audioError) list.push(audioError);
     return list;
   }
 
+  /** Uploads the pending files, adding each one to `uploaded` so a later failure can undo it. */
+  async function uploadPending(uploaded) {
+    const urls = {};
+    const jobs = [
+      [pendingCover, 'coverSrc', COVER_FOLDER, 'cover art'],
+      [pendingAudio, 'audioSrc', AUDIO_FOLDER, 'audio'],
+    ];
+    for (const [pending, field, folder, label] of jobs) {
+      if (!pending) continue;
+      setUploadStatus(`Uploading ${label}…`);
+      try {
+        const url = await uploadAdminFile(pendingToFile(pending), folder, (pct) => setUploadStatus(`Uploading ${label} ${Math.round(pct)}%`));
+        uploaded.push({ url, field });
+        urls[field] = url;
+      } catch (err) {
+        throw new Error(`Could not upload the ${label}, so nothing was saved: ${err.message || 'upload failed'}`);
+      }
+    }
+    setUploadStatus('');
+    return urls;
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
+    if (savingRef.current) return;
     setNotice('');
     const problems = validate();
     setErrors(problems);
     if (problems.length > 0) return;
 
-    const payload = {
-      ...form,
-      qa: pruneRows(form.qa, ['question', 'answer']),
-      // Tapped timestamps are index-based - if the number of sung lines
-      // changed they no longer line up, so drop them (re-tap in the sync tool).
-      lineTimestamps: timestampsStale ? null : form.lineTimestamps,
-    };
-
+    savingRef.current = true;
     setSaving(true);
+    const uploaded = [];
+    const previousAudio = originalAudioRef.current;
+    let payload;
+    let changed = [];
+    try {
+      // Checked before uploading: a taken slug would only be found after the files were sent.
+      if (isNew && (await songsAdmin.exists(finalSlug))) throw new Error(`"${finalSlug}" already exists - pick a different slug.`);
+      payload = {
+        ...form,
+        ...(await uploadPending(uploaded)),
+        qa: pruneRows(form.qa, ['question', 'answer']),
+        // Tapped timestamps are index-based - if the number of sung lines
+        // changed they no longer line up, so drop them (re-tap in the sync tool).
+        lineTimestamps: timestampsStale ? null : form.lineTimestamps,
+      };
+      if (isNew) await songsAdmin.create(payload, finalSlug);
+      else ({ changed } = await songsAdmin.update(finalSlug, payload, { baseUpdatedAt: baseUpdatedAtRef.current }));
+    } catch (err) {
+      // Nothing was saved: take back what this attempt uploaded (kept if a song does point to it).
+      const leftovers = [];
+      for (const { url, field } of uploaded) {
+        const warning = await deleteUnusedSongFile(url, field);
+        if (warning) leftovers.push(warning);
+      }
+      setErrors([err.message || 'Could not save this song.', ...leftovers]);
+      setUploadStatus('');
+      setSaving(false);
+      savingRef.current = false;
+      return;
+    }
+
+    // Saved. Nothing below may undo the upload.
+    setPendingCover(null);
+    setPendingAudio(null);
     try {
       if (isNew) {
-        await songsAdmin.create(payload, finalSlug);
         try {
           localStorage.removeItem(CACHE_KEY);
         } catch {
@@ -245,11 +304,7 @@ function SongFormInner({ id }) {
         }
         snapshotRef.current = JSON.stringify(form); // not dirty anymore -> no leave warning
         navigate(`/admin/songs/${finalSlug}`, { replace: true, state: { created: true } });
-        return;
-      }
-      const previousAudio = originalAudioRef.current;
-      const { changed } = await songsAdmin.update(finalSlug, payload, { baseUpdatedAt: baseUpdatedAtRef.current });
-      if (changed.length === 0) {
+      } else if (changed.length === 0) {
         setNotice('No changes to save.');
       } else {
         // Only now that Firestore no longer points at it (never on "x"): drop the old Blob file.
@@ -260,10 +315,12 @@ function SongFormInner({ id }) {
           : 'Saved.';
         setNotice(cleanupWarning ? `${saved} ${cleanupWarning}` : saved);
       }
-    } catch (err) {
-      setErrors([err.message || 'Could not save this song.']);
+    } catch {
+      setForm((f) => ({ ...f, coverSrc: payload.coverSrc, audioSrc: payload.audioSrc }));
+      setErrors(['Saved, but the song could not be reloaded - refresh the page before editing again.']);
     } finally {
       setSaving(false);
+      savingRef.current = false;
     }
   }
 
@@ -290,8 +347,8 @@ function SongFormInner({ id }) {
   }
 
   const checklist = [
-    { ok: Boolean(form.coverSrc.trim()), label: 'Cover art' },
-    { ok: Boolean(form.audioSrc.trim()), label: 'Audio file' },
+    { ok: Boolean(pendingCover || form.coverSrc.trim()), label: 'Cover art' },
+    { ok: Boolean(pendingAudio || form.audioSrc.trim()), label: 'Audio file' },
     { ok: stats.sung > 0, label: 'Lyrics' },
     { ok: Boolean(form.description.trim()), label: 'Description' },
     { ok: Boolean(form.artistSlug), label: 'Linked to an artist page' },
@@ -299,7 +356,7 @@ function SongFormInner({ id }) {
   const publicHref = `/lyrics/${slug}${form.status === 'draft' ? '?preview=1' : ''}`;
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="max-w-2xl">
+    <form ref={formRef} onSubmit={handleSubmit} className="max-w-2xl" inert={saving}>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <h1 className="font-[family-name:var(--font-anton)] text-2xl font-bold text-foreground">
           {isNew ? 'New song' : `Edit "${form.songTitle || slug}"`}
@@ -483,8 +540,8 @@ function SongFormInner({ id }) {
 
       {/* Always mounted (only hidden): a file waiting to be uploaded must survive a look at another tab. */}
       <div className={cn('space-y-5', tab !== 'Media' && 'hidden')}>
-        <FileUploadField label="Cover art" kind="image" value={form.coverSrc} onChange={(v) => set('coverSrc', v)} folder="songs/covers" />
-        <FileUploadField label="Audio file" kind="audio" value={form.audioSrc} onChange={(v) => set('audioSrc', v)} folder={AUDIO_FOLDER} />
+        <FileUploadField label="Cover art" kind="image" value={form.coverSrc} onChange={(v) => set('coverSrc', v)} folder={COVER_FOLDER} pending={pendingCover} onPendingChange={setPendingCover} disabled={saving} />
+        <FileUploadField label="Audio file" kind="audio" value={form.audioSrc} onChange={(v) => set('audioSrc', v)} folder={AUDIO_FOLDER} pending={pendingAudio} onPendingChange={setPendingAudio} disabled={saving} />
       </div>
 
       {errors.length > 0 && (
@@ -509,7 +566,8 @@ function SongFormInner({ id }) {
         <Button type="button" variant="ghost" onClick={goBack}>
           {dirty ? 'Cancel' : 'Back to songs'}
         </Button>
-        {dirty && <span className="text-xs text-muted-foreground">Unsaved changes · Ctrl+S to save</span>}
+        {saving && <span role="status" className="text-xs text-muted-foreground">{uploadStatus || 'Saving…'}</span>}
+        {!saving && dirty && <span className="text-xs text-muted-foreground">Unsaved changes · Ctrl+S to save</span>}
       </div>
     </form>
   );

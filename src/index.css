@@ -175,9 +175,10 @@ html.dark {
   --detail-fg: #ffffff;
   --detail-card: #14161a;
 }
-html.dark .artist-page {
-  --detail-bg: #20242b;
-  --detail-card: #282d35;
+/* /artist in dark mode uses the same black page and cards as above; only the secondary text is
+   lifted so it stays readable on pure black. */
+html.dark:not(.glass) .artist-page footer :is([class*="text-page-fg/"]) {
+  color: rgb(255 255 255 / 0.65);
 }
 html:not(.dark) .themed {
   --page: #ffffff;

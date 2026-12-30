@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import LikeButton from "@/components/LikeButton";
+import AddToCollection from "@/components/collections/AddToCollection";
 import usePageMeta, { toSnippet } from "@/hooks/usePageMeta";
 import { ArrowDown, Share2 } from "lucide-react";
 import SiteFooter from "@/components/SiteFooter";
@@ -344,6 +345,13 @@ export default function LyricPage() {
                   {song.songTitle}
                 </h1>
                 <LikeButton slug={slug} size="size-7 md:size-8" />
+                <AddToCollection
+                  circle
+                  songs={[{ ...song, slug }]}
+                  className="-ml-2 shrink-0"
+                  buttonClassName="opacity-70 hover:opacity-100"
+                  iconClassName="size-7 md:size-8"
+                />
               </div>
               <h2
                 className={cn(

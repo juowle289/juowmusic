@@ -8,6 +8,22 @@ export const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 /** Blob folder for song audio. The store is laid out as images/, music/, songs/ (covers), videos/. */
 export const AUDIO_FOLDER = 'music';
 
+/*
+ * Deferred uploads: a form keeps the picked file as `{ file, ext, type, name, localUrl }` and only
+ * sends it to Blob when the form itself is saved, so leaving the form leaves nothing on Blob.
+ */
+const TYPED_EXTENSION = /\.(mp3|m4a|aac|wav|ogg|flac|jpe?g|png|webp|gif|avif)$/i;
+
+/** The name the pending file will get: URL-safe, always ending in the file's real extension. */
+export function pendingBlobName(pending) {
+  return `${slugify(pending.name.trim().replace(TYPED_EXTENSION, '')) || 'file'}.${pending.ext}`;
+}
+
+/** The `File` to hand to uploadAdminFile(). */
+export function pendingToFile(pending) {
+  return new File([pending.file], pendingBlobName(pending), { type: pending.type });
+}
+
 /** Friendly pre-flight check so a wrong/oversized file fails instantly in the
  * form instead of after a long upload that the server then rejects.
  * Returns an error message, or '' when the file is fine. */

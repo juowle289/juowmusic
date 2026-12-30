@@ -40,6 +40,12 @@ service-account*.json
 # Zips of the project (they tend to contain .env.local)
 *.zip
 
+# Thesis report drafts (local only)
+/report/
+
+# Internal notes / docs (local only)
+/docs/
+
 # Test / tooling output
 coverage
 .eslintcache

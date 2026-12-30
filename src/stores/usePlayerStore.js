@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { playableTracks, tracksBySlug } from '@/data/playableTracks';
+import { tracksBySlug } from '@/data/playableTracks';
 
 const LAST_PLAYED_KEY = 'juowmusic-last-played';
 
@@ -37,7 +37,9 @@ export const usePlayerStore = create((set, get) => ({
   duration: 0,
   volume: 0.85,
   isMini: false,
-  playlist: playableTracks,
+  // The queue. A song played on its own is a queue of one; only playList() (a collection or
+  // Liked songs) and a listening party (setPlaylist) put more in it.
+  playlist: [],
   playlistIndex: -1,
   crossfadeEnabled: true,
   // Listening Party host: loop the current song instead of moving on.
@@ -59,44 +61,45 @@ export const usePlayerStore = create((set, get) => ({
   // for Listening Party sync (null until the player has mounted).
   syncApi: null,
 
-  /** @param {Song} song @param {boolean} [autoplay] */
+  /** Plays ONE song. The same song again keeps its queue; any other song replaces it.
+   * @param {Song} song @param {boolean} [autoplay] */
   playSong: (song, autoplay = true) => {
-    const { currentSong, playlist } = get();
+    const { currentSong, playlist, currentTime, duration } = get();
     const isSameTrack = currentSong?.slug === song.slug;
-    let playlistIndex = playlist.findIndex((track) => track.slug === song.slug);
-    let nextPlaylist = playlist;
-    if (playlistIndex < 0) {
-      // `song` isn't part of the current queue (e.g. it's not in the static
-      // catalogue at all - an admin-created song). Append it instead of
-      // falling back to index 0: that used to silently point the queue
-      // panel's "Now playing" row at whatever track was first in the list,
-      // a different song than what was actually playing.
-      nextPlaylist = [...playlist, song];
-      playlistIndex = nextPlaylist.length - 1;
-    }
+    const at = isSameTrack ? playlist.findIndex((t) => t.slug === song.slug) : -1;
 
     saveLastPlayed(song.slug);
     set({
       currentSong: song,
-      playlist: nextPlaylist,
+      playlist: at >= 0 ? playlist : [song],
+      playlistIndex: at >= 0 ? at : 0,
       isPlaying: autoplay,
-      currentTime: isSameTrack ? get().currentTime : 0,
-      duration: isSameTrack ? get().duration : 0,
-      playlistIndex,
+      currentTime: isSameTrack ? currentTime : 0,
+      duration: isSameTrack ? duration : 0,
     });
   },
 
-  /** Appends tracks that aren't in the queue yet (keeps the order the person
-   * built and whatever is playing). Used to add admin-created songs to the
-   * queue once the public index has loaded. */
-  mergeIntoPlaylist: (tracks) => {
-    const { playlist, currentSong } = get();
-    const have = new Set(playlist.map((t) => t.slug));
-    const extra = tracks.filter((t) => !have.has(t.slug));
-    if (extra.length === 0) return;
-    const next = [...playlist, ...extra];
-    set({ playlist: next, playlistIndex: currentSong ? next.findIndex((t) => t.slug === currentSong.slug) : -1 });
+  /** Plays a collection or Liked songs: the queue is that list, in its order. */
+  playList: (tracks, startSlug) => {
+    const index = Math.max(0, tracks.findIndex((t) => t.slug === startSlug));
+    const song = tracks[index];
+    if (!song) return;
+    const { currentSong, currentTime, duration } = get();
+    const isSameTrack = currentSong?.slug === song.slug;
+
+    saveLastPlayed(song.slug);
+    set({
+      currentSong: song,
+      playlist: tracks,
+      playlistIndex: index,
+      isPlaying: true,
+      currentTime: isSameTrack ? currentTime : 0,
+      duration: isSameTrack ? duration : 0,
+    });
   },
+
+  /** Kept so existing callers don't break: the catalogue is no longer poured into the queue. */
+  mergeIntoPlaylist: () => {},
 
   setPlaylist: (tracks, startSlug) => {
     const playlistIndex = tracks.findIndex((track) => track.slug === startSlug);

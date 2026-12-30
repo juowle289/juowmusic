@@ -39,7 +39,6 @@ const COLOR = {
   white: '#f5f5fc',
   gray: '#ddd',
   gray2: '#979797',
-  blue: '#337ab7',
 };
 // Responsive shadow/glow/text-shadow classes - lighter/thinner on mobile
 // (dense stacked cards make the desktop-tuned shadow feel heavy at that
@@ -72,6 +71,9 @@ function tint(hex, amount, alpha = 1) {
   const nb = Math.round(b + (t - b) * p);
   return `rgba(${nr}, ${ng}, ${nb}, ${alpha})`;
 }
+
+/** Some platforms are branded black (X, TikTok, Apple): follow the text colour so they stay visible on black. */
+const ink = (color) => (/^(#000(000)?$|rgba?\(\s*0\s*,\s*0\s*,\s*0\b)/i.test(color ?? '') ? 'var(--detail-fg)' : color);
 
 function resolveLink(link) {
   if (!link) return null;
@@ -280,7 +282,7 @@ function LinkIcon({ href, icon, color }) {
       title={label}
       className="grid size-8 place-items-center text-center text-lg transition-transform duration-200 hover:scale-110"
     >
-      <i aria-hidden className={icon} style={{ color: color || 'currentColor' }} />
+      <i aria-hidden className={icon} style={{ color: ink(color) || 'currentColor' }} />
     </a>
   );
 }
@@ -390,7 +392,7 @@ function ArtistSnapshot({ fanbase, songsCount, className = 'pt-24 sm:pt-20' }) {
         <div className={tile}>
           <p className={label}>Biggest platform</p>
           <p className="mt-2 flex items-center gap-2 text-xl font-semibold text-detail-fg md:text-3xl">
-            <i className={topIcon} style={{ color: top.iconColor }} aria-hidden />
+            <i className={topIcon} style={{ color: ink(top.iconColor) }} aria-hidden />
             {top.platform}
           </p>
           <p className="mt-1 text-xs text-detail-fg/55">
@@ -416,13 +418,13 @@ function ArtistSnapshot({ fanbase, songsCount, className = 'pt-24 sm:pt-20' }) {
       <div className="mt-4">
         <div className="flex h-2.5 overflow-hidden rounded-full bg-detail-fg/10" role="img" aria-label="Share of combined audience by platform">
           {items.map((f) => (
-            <div key={f.platform} title={`${f.platform}: ${Math.round((f.amount / total) * 100)}%`} style={{ width: `${(f.amount / total) * 100}%`, background: f.iconColor }} />
+            <div key={f.platform} title={`${f.platform}: ${Math.round((f.amount / total) * 100)}%`} style={{ width: `${(f.amount / total) * 100}%`, background: ink(f.iconColor) }} />
           ))}
         </div>
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-detail-fg/70">
           {items.map((f) => (
             <li key={f.platform} className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full" style={{ background: f.iconColor }} />
+              <span className="size-2 rounded-full" style={{ background: ink(f.iconColor) }} />
               {f.platform} <span className="tabular-nums text-detail-fg/50">{Math.round((f.amount / total) * 100)}%</span>
             </li>
           ))}
@@ -452,7 +454,7 @@ function FanbaseCard({ icon, iconColor, platform, number, label }) {
       <i
         aria-hidden
         className={cn(iconClass, 'pointer-events-none absolute -bottom-3 -right-2 select-none text-[4.75rem] leading-none opacity-[0.12]')}
-        style={{ color: iconColor }}
+        style={{ color: ink(iconColor) }}
       />
       <div className="relative whitespace-nowrap font-[family-name:var(--font-anton)] text-3xl leading-none tracking-wide text-detail-fg tabular-nums lg:text-4xl">
         {display ?? <span className="text-xl text-detail-fg/55">{number}</span>}
@@ -477,7 +479,7 @@ function SongCard({ img, title, artist, date, to }) {
       <img src={img} alt="" draggable={false} loading="lazy" decoding="async" className="size-20 shrink-0 select-none rounded-[2px] object-cover [-webkit-user-drag:none] sm:size-24" onError={handleImageError} />
       <div className="flex min-w-0 flex-col justify-between py-1">
         <div className="min-w-0 overflow-hidden border-b border-detail-fg/15 pb-1">
-          <h3 data-selectable className="select-text truncate text-sm font-bold sm:text-base" style={{ color: COLOR.blue }}>
+          <h3 data-selectable className="select-text truncate text-sm font-bold text-[#337ab7] dark:text-white sm:text-base">
             {title}
           </h3>
           <span data-selectable className="select-text truncate text-xs text-detail-fg/60 sm:text-sm">{artist}</span>
@@ -718,14 +720,18 @@ export default function ArtistPage() {
   const setHeaderTheme = useHeaderThemeStore((st) => st.setTheme);
   const clearHeaderTheme = useHeaderThemeStore((st) => st.clearTheme);
   const hasArtist = Boolean(artist);
+  const { theme, isDark } = useTheme();
+  // Plain dark (not the glass look): pure black page, header and footer, with no artist-colour wash.
+  const pureDark = theme === 'dark';
   useEffect(() => {
     if (!hasArtist) return undefined;
-    setHeaderTheme({ bg: avatarPalette.solid, isLight: avatarPalette.isLight });
+    setHeaderTheme(pureDark ? { bg: '#000000', isLight: false } : { bg: avatarPalette.solid, isLight: avatarPalette.isLight });
     return clearHeaderTheme;
-  }, [hasArtist, avatarPalette.solid, avatarPalette.isLight, setHeaderTheme, clearHeaderTheme]);
-  const { isDark } = useTheme();
+  }, [hasArtist, pureDark, avatarPalette.solid, avatarPalette.isLight, setHeaderTheme, clearHeaderTheme]);
   const [songView, setSongView] = useState('cards'); // Popular Songs: cards | table
-  const bioBg = isDark
+  const bioBg = pureDark
+    ? 'var(--detail-card)'
+    : isDark
     ? `linear-gradient(270deg, ${avatarPalette.accent} 0%, ${tint(avatarPalette.accent, -0.45, 1)} 100%)`
     : `linear-gradient(270deg, ${tint(avatarPalette.accent, 0.35, 1)} 0%, ${tint(avatarPalette.accent, 0.35, 0.1)} 100%, rgb(245,245,251) 100%)`;
 
@@ -773,7 +779,7 @@ export default function ArtistPage() {
       <figure
         id="artist-hero"
         className="relative z-10 h-[14em] w-full sm:h-[50svh]"
-        style={{ background: `linear-gradient(${avatarPalette.accent}, var(--detail-bg))` }}
+        style={{ background: pureDark ? 'var(--detail-bg)' : `linear-gradient(${avatarPalette.accent}, var(--detail-bg))` }}
       >
         {/* Same container + 2-column split as the profile row below, so the avatar
             stays centered over the left column at every width. */}
@@ -891,7 +897,7 @@ export default function ArtistPage() {
                     <div className="w-full border-t-4 border-detail-fg/15 pt-4 sm:w-auto sm:flex-1 sm:border-l-4 sm:border-t-0 sm:pl-6 sm:pt-0">
                       {(artist.topTrack.achievements ?? []).map((a, i) => (
                         <div key={i} className="mb-4">
-                          <div className="text-lg font-bold uppercase sm:text-xl" style={{ color: COLOR.blue }}>
+                          <div className="text-lg font-bold uppercase text-[#337ab7] dark:text-white sm:text-xl">
                             {a.number}
                           </div>
                           <span className="text-sm uppercase text-detail-fg/70">{a.label}</span>
@@ -977,7 +983,7 @@ export default function ArtistPage() {
                     <span className="w-7 shrink-0 text-center font-[family-name:var(--font-anton)] text-lg tabular-nums text-detail-fg/45">{i + 1}</span>
                     <img src={s.img} alt="" loading="lazy" className="size-11 shrink-0 rounded object-cover" onError={handleImageError} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold" style={{ color: COLOR.blue }}>{s.title}</p>
+                      <p className="truncate text-sm font-semibold text-[#337ab7] dark:text-white">{s.title}</p>
                       <p className="truncate text-xs text-detail-fg/60">{s.artist}</p>
                     </div>
                     <span className="hidden shrink-0 text-xs text-detail-fg/55 sm:block">{s.date}</span>
@@ -1040,7 +1046,7 @@ export default function ArtistPage() {
         </section>
       </main>
 
-      <SiteFooter dark accent={avatarPalette.accent} />
+      <SiteFooter dark accent={pureDark ? undefined : avatarPalette.accent} />
     </div>
   );
 }

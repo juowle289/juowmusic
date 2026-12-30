@@ -22,6 +22,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import VinylDisc from "@/components/VinylDisc";
+import AddToCollection from "@/components/collections/AddToCollection";
 import NextUpCard, { OutgoingSong } from "@/components/NextUpPreview";
 import useNextUp from "@/hooks/useNextUp";
 import Waveform from "@/components/Waveform";
@@ -1117,6 +1118,18 @@ export default function GlobalAudioPlayer() {
                   <Blend className="size-5" />
                 </button>
 
+                {/* Add to playlist. The wrapper keeps touches in its popover (a React child of the
+                bar, even though portalled) from starting the bar's long-press. */}
+                <div className="hidden shrink-0 sm:block" onTouchStart={(e) => e.stopPropagation()}>
+                  <AddToCollection
+                    key={currentSong.slug}
+                    circle
+                    songs={[currentSong]}
+                    buttonClassName="size-8 text-ui-fg/60 hover:text-ui-fg"
+                    iconClassName="size-5"
+                  />
+                </div>
+
                 {/* Queue toggle - opens the same drag-reorderable "up next" panel
                 as full-screen mode, right where the bass-reactive bars used
                 to sit. */}
@@ -1348,9 +1361,19 @@ export default function GlobalAudioPlayer() {
                 )}
 
                 <div className="text-center">
-                  <p className="font-[family-name:var(--font-anton)] text-2xl sm:text-3xl">
-                    {currentSong.songTitle}
-                  </p>
+                  <div className="flex items-center justify-center gap-2">
+                    <p className="font-[family-name:var(--font-anton)] text-2xl sm:text-3xl">
+                      {currentSong.songTitle}
+                    </p>
+                    <AddToCollection
+                      key={currentSong.slug}
+                      circle
+                      songs={[currentSong]}
+                      className="shrink-0"
+                      buttonClassName="text-white/80 hover:text-white"
+                      iconClassName="size-6 sm:size-7"
+                    />
+                  </div>
                   <p className="mt-1 text-white/70">{currentSong.artistName}</p>
                 </div>
 

@@ -155,18 +155,17 @@ export default function PartyPage() {
     setListening(true);
   };
 
-  // Leaving the room: a YouTube song has no audio for the normal player to continue with,
-  // so it (and any such queue entries) must not stay behind in the global player.
+  // Leaving the room: its autoplay queue stays behind, only the current song goes on. A YouTube
+  // song has no audio for the normal player to continue with, so it goes too.
   useEffect(
     () => () => {
       usePlayerStore.setState((st) => {
-        const playlist = st.playlist.filter((t) => !isYouTubeSong(t));
         const stillPlaying = st.currentSong && !isYouTubeSong(st.currentSong);
         return {
-          playlist,
+          playlist: stillPlaying ? [st.currentSong] : [],
           currentSong: stillPlaying ? st.currentSong : null,
           isPlaying: stillPlaying ? st.isPlaying : false,
-          playlistIndex: stillPlaying ? playlist.findIndex((t) => t.slug === st.currentSong.slug) : -1,
+          playlistIndex: stillPlaying ? 0 : -1,
           currentTime: stillPlaying ? st.currentTime : 0,
           duration: stillPlaying ? st.duration : 0,
         };

@@ -40,8 +40,7 @@ export default function LibraryPanel() {
   const likedSlugs = useLikesStore((s) => s.likedSlugs);
   const followedSlugs = useFollowStore((s) => s.followedSlugs);
   const adminArtists = usePublicArtistsStore((s) => s.artists);
-  const playSong = usePlayerStore((s) => s.playSong);
-  const setPlaylist = usePlayerStore((s) => s.setPlaylist);
+  const playList = usePlayerStore((s) => s.playList);
 
   const resolved = useResolvedTracks(likedSlugs);
   const songs = useMemo(() => likedSlugs.map((slug) => resolved[slug]).filter(Boolean), [likedSlugs, resolved]);
@@ -74,8 +73,7 @@ export default function LibraryPanel() {
     const queue = songs.filter((s) => s.audioSrc);
     const start = queue.find((s) => s.slug === startSlug) ?? queue[0];
     if (!start) return;
-    setPlaylist(queue, start.slug);
-    playSong(start, true);
+    playList(queue, start.slug);
   };
 
   return (

@@ -76,8 +76,7 @@ function SongRow({ song, index, isNow, onPlay, onRemove }) {
 function Detail({ id, onBack }) {
   const collection = useCollectionsStore((s) => s.collections.find((c) => c.id === id));
   const { rename, remove, removeSongs, setItems } = useCollectionsStore.getState();
-  const playSong = usePlayerStore((s) => s.playSong);
-  const setPlaylist = usePlayerStore((s) => s.setPlaylist);
+  const playList = usePlayerStore((s) => s.playList);
   const currentSlug = usePlayerStore((s) => s.currentSong?.slug);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -110,8 +109,7 @@ function Detail({ id, onBack }) {
     }
     const queue = items.filter((i) => !isYouTubeSong(i) && i.audioSrc);
     setStage(null);
-    setPlaylist(queue, first.slug);
-    playSong(first, true);
+    playList(queue, first.slug);
   };
   const playNextAfter = (slug) => {
     const i = items.findIndex((x) => x.slug === slug);
@@ -209,8 +207,7 @@ export default function CollectionsSection() {
   const setUser = useCollectionsStore((s) => s.setUser);
   const createCollection = useCollectionsStore((s) => s.create);
   const cloud = useCollectionsStore((s) => s.cloud);
-  const playSong = usePlayerStore((s) => s.playSong);
-  const setPlaylist = usePlayerStore((s) => s.setPlaylist);
+  const playList = usePlayerStore((s) => s.playList);
   const [openId, setOpenId] = useState(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -226,8 +223,7 @@ export default function CollectionsSection() {
       setOpenId(c.id); // YouTube-only: its player lives inside the collection page
       return;
     }
-    setPlaylist(queue, queue[0].slug);
-    playSong(queue[0], true);
+    playList(queue, queue[0].slug);
   };
 
   const submit = (e) => {

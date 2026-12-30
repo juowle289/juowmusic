@@ -459,9 +459,16 @@ export const artistsAdmin = {
  * saved with a different (or empty) audioSrc. A file another song still points to ("Duplicate" copies the URL) is
  * kept. Never throws: resolves to '' or a soft warning for the form. */
 export async function deleteReplacedAudio(url) {
+  const warning = await deleteUnusedSongFile(url, 'audioSrc');
+  return warning ? 'The old audio file could not be removed from Blob (see console).' : '';
+}
+
+/** Deletes a Blob file unless some song still has it in `field` ('audioSrc' | 'coverSrc'). Also the
+ * rollback for a file uploaded during a save that then failed. Never throws: '' or a warning. */
+export async function deleteUnusedSongFile(url, field) {
   if (!url || !/^https:\/\/[^/]+\.public\.blob\.vercel-storage\.com\//i.test(url)) return '';
   try {
-    const inUse = await getDocs(query(collection(db, 'songs'), where('audioSrc', '==', url)));
+    const inUse = await getDocs(query(collection(db, 'songs'), where(field, '==', url)));
     if (!inUse.empty) return '';
     const token = await auth.currentUser?.getIdToken();
     const res = await fetch('/api/blob-delete', {
@@ -472,8 +479,8 @@ export async function deleteReplacedAudio(url) {
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
     return '';
   } catch (error) {
-    console.warn('[admin] could not delete the old audio file:', url, error);
-    return 'The old audio file could not be removed from Blob (see console).';
+    console.warn('[admin] could not delete the Blob file:', url, error);
+    return `The file could not be removed from Blob: ${url}`;
   }
 }
 
