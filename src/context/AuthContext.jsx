@@ -20,6 +20,7 @@ import {
 import emailjs from '@emailjs/browser';
 import { auth } from '@/firebase';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useCollectionsStore } from '@/lib/collectionsStore';
 import { syncUserProfile } from '@/lib/userProfileSync';
 import { getFriendlyAuthError } from '@/utils/authErrors';
 import { EMAILJS_PUBLIC_KEY, EMAILJS_SERVICE_ID, EMAILJS_WELCOME_TEMPLATE_ID } from '@/config/emailjs';
@@ -230,6 +231,7 @@ export function AuthProvider({ children }) {
       usePlayerStore.getState().setPlaying(false); // no new history while it is being erased
       await eraseAccountData(current);
       await deleteUser(current);
+      useCollectionsStore.getState().forgetUser(current.uid); // and the playlists cached on this device
       setUser(null);
     } catch (error) {
       throw new Error(error?.message?.startsWith('Firebase') ? getFriendlyAuthError(error) : error.message || getFriendlyAuthError(error));

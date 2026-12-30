@@ -4,7 +4,6 @@ import { ArrowLeft, Check, GripVertical, ListMusic, Music4, Pencil, Play, Plus, 
 import AddSongsDialog from '@/components/collections/AddSongsDialog';
 import YouTubeStage from '@/components/import/YouTubeStage';
 import Pager from '@/components/import/Pager';
-import { useAuth } from '@/context/AuthContext';
 import { applyPageReorder, useCollectionsStore, MAX_COLLECTIONS } from '@/lib/collectionsStore';
 import { isYouTubeSong } from '@/lib/partySong';
 import { usePlayerStore } from '@/stores/usePlayerStore';
@@ -202,19 +201,13 @@ function Detail({ id, onBack }) {
 
 /** Library -> Collections: playlists the person builds themselves from catalogue songs and imports. */
 export default function CollectionsSection() {
-  const { user } = useAuth();
   const collections = useCollectionsStore((s) => s.collections);
-  const setUser = useCollectionsStore((s) => s.setUser);
   const createCollection = useCollectionsStore((s) => s.create);
   const cloud = useCollectionsStore((s) => s.cloud);
   const playList = usePlayerStore((s) => s.playList);
   const [openId, setOpenId] = useState(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
-
-  useEffect(() => {
-    setUser(user?.uid ?? null);
-  }, [user, setUser]);
 
   const quickPlay = (e, c) => {
     e.stopPropagation();

@@ -11,6 +11,7 @@ import GlassBackdrop from '@/components/GlassBackdrop';
 import KeyboardShortcuts from '@/components/KeyboardShortcuts';
 import { useFollowStore } from '@/stores/useFollowStore';
 import { useLikesStore } from '@/stores/useLikesStore';
+import { useCollectionsStore } from '@/lib/collectionsStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getAdminPlayableTracks, usePublicSongsStore } from '@/lib/publicSongsCache';
 import { usePublicArtistsStore } from '@/lib/publicArtistsCache';
@@ -70,12 +71,13 @@ export default function AppLayout() {
   useListeningTracker();
   useHashScroll();
 
-  // Keeps the follow-store's followed-artists/notifications scoped to
+  // Keeps follows, likes and collections scoped to
   // whichever account is actually signed in right now (and empty while
   // signed out), across every page under this layout.
   const { user } = useAuth();
   const setFollowUser = useFollowStore((s) => s.setUser);
   const setLikesUser = useLikesStore((s) => s.setUser);
+  const setCollectionsUser = useCollectionsStore((s) => s.setUser);
   // Once the public index has loaded, add the admin-created songs to the
   // player queue next to the built-in ones.
   const indexedSongs = usePublicSongsStore((s) => s.songs);
@@ -87,7 +89,8 @@ export default function AppLayout() {
   useEffect(() => {
     setFollowUser(user?.uid ?? null);
     setLikesUser(user?.uid ?? null);
-  }, [user?.uid, setFollowUser, setLikesUser]);
+    setCollectionsUser(user?.uid ?? null);
+  }, [user?.uid, setFollowUser, setLikesUser, setCollectionsUser]);
 
   // Preloads admin-created songs once per session so search can merge them
   // in alongside the static list right away (see src/data/songs.js).

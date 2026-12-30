@@ -21,7 +21,6 @@ import { cn } from '@/lib/utils';
 export default function AddToCollection({ songs, label, className, buttonClassName, circle = false, iconClassName = 'size-6' }) {
   const { user } = useAuth();
   const { openAuth } = useAuthModal();
-  const setUser = useCollectionsStore((s) => s.setUser);
   const removeSongs = useCollectionsStore((s) => s.removeSongs);
   const collections = useCollectionsStore((s) => s.collections);
   const addSongs = useCollectionsStore((s) => s.addSongs);
@@ -34,11 +33,6 @@ export default function AddToCollection({ songs, label, className, buttonClassNa
   const popRef = useRef(null);
   const slug = songs?.[0]?.slug;
   const saved = circle && Boolean(user) && collections.some((c) => c.items.some((i) => i.slug === slug));
-
-  // Without this the account's collections only load after visiting the Library.
-  useEffect(() => {
-    if (circle && user) setUser(user.uid);
-  }, [circle, user, setUser]);
 
   useLayoutEffect(() => {
     if (!open || !btnRef.current) return;

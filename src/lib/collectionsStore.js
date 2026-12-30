@@ -1,7 +1,11 @@
 import { create } from 'zustand';
 import { partySongFields } from '@/lib/partySong';
 
-const KEY = 'juowmusic-collections-v1';
+// One cache per account plus one for signed-out visitors: a shared cache got merged into whoever
+// signed in next. The old shared 'juowmusic-collections-v1' key is deliberately no longer read,
+// since there is no telling whose data it holds.
+const PREFIX = 'juowmusic-collections-v2:';
+const keyFor = (uid) => PREFIX + (uid ?? 'guest');
 export const MAX_ITEMS = 200;
 export const MAX_COLLECTIONS = 50;
 
@@ -40,17 +44,17 @@ export function mergeCollections(local, remote) {
 
 // ---- persistence ------------------------------------------------------------------------------
 
-function load() {
+function load(uid) {
   try {
-    const parsed = JSON.parse(localStorage.getItem(KEY));
+    const parsed = JSON.parse(localStorage.getItem(keyFor(uid)));
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
 }
-function save(collections) {
+function save(uid, collections) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(collections));
+    localStorage.setItem(keyFor(uid), JSON.stringify(collections));
   } catch {
     // storage full / disabled: kept in memory for this session
   }
@@ -66,7 +70,7 @@ const newId = () => `c_${Date.now().toString(36)}${Math.random().toString(36).sl
  */
 export const useCollectionsStore = create((set, get) => {
   const commit = (collections, changed) => {
-    save(collections);
+    save(get().uid, collections);
     set({ collections });
     changed?.forEach((c) => get()._push(c));
   };
@@ -82,21 +86,24 @@ export const useCollectionsStore = create((set, get) => {
   };
 
   return {
-    collections: load(),
+    collections: load(null),
     uid: null,
     cloud: 'off', // 'off' | 'ok' | 'unavailable'
 
+    /** Call on every sign-in / sign-out (see AppLayout): swaps in that account's own cache. */
     async setUser(uid) {
       if (get().uid === uid) return;
-      set({ uid, cloud: 'off' });
+      set({ uid, cloud: 'off', collections: load(uid) });
       if (!uid) return;
       try {
         const [{ db }, fs] = await Promise.all([import('@/firebaseFirestore'), import('firebase/firestore')]);
         const snap = await fs.getDocs(fs.collection(db, 'users', uid, 'collections'));
+        // Signed out or switched accounts while loading: this answer belongs to someone else.
+        if (get().uid !== uid) return;
         const remote = snap.docs.map((d) => d.data());
         const local = get().collections;
         const merged = mergeCollections(local, remote);
-        save(merged);
+        save(uid, merged);
         set({ collections: merged, cloud: 'ok' });
         // push whatever is newer here than on the account
         const remoteById = new Map(remote.map((r) => [r.id, r]));
@@ -106,7 +113,7 @@ export const useCollectionsStore = create((set, get) => {
             .map((c) => fs.setDoc(fs.doc(db, 'users', uid, 'collections', c.id), clean(c))),
         );
       } catch {
-        set({ cloud: 'unavailable' });
+        if (get().uid === uid) set({ cloud: 'unavailable' });
       }
     },
 
@@ -118,6 +125,16 @@ export const useCollectionsStore = create((set, get) => {
         await fs.setDoc(fs.doc(db, 'users', uid, 'collections', collection.id), clean(collection));
       } catch {
         /* best effort */
+      }
+    },
+
+    /** Drops an account's cache from this device (account deletion). */
+    forgetUser(uid) {
+      if (!uid) return;
+      try {
+        localStorage.removeItem(keyFor(uid));
+      } catch {
+        // storage disabled: there is nothing cached to remove
       }
     },
 
